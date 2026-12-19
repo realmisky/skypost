@@ -61,6 +61,147 @@ SP.plane = (function () {
     return fox;
   }
 
+
+  // Heavy Cargo 07 (enn panel 4): authored in Sculta (assets/cargo07.sculta,
+  // 167 named parts), cleaned by Hullyeah weld/repair/fix_normals +
+  // quantize (V 10214->3930, WT open->ok, 433KB->256KB), shipped as a
+  // local GLB. This mini loader reads it (no external requests): named
+  // parts are re-parented under pivot groups so fox, scarf, ski-legs,
+  // engine glow and parcel slots stay animatable.
+  let cargoTemplate = null, cargoPromise = null;
+  function loadCargo() {
+    if (cargoPromise) return cargoPromise;
+    cargoPromise = fetch("assets/cargo07.glb").then(function (r) {
+      if (!r.ok) throw new Error("cargo07.glb " + r.status);
+      return r.arrayBuffer();
+    }).then(parseGLB).then(function (t) { cargoTemplate = t; return t; })
+      .catch(function (e) { console.warn("Cargo 07 load failed, jet fallback", e); return null; });
+    return cargoPromise;
+  }
+  function parseGLB(buf) {
+    const dv = new DataView(buf);
+    const jsonLen = dv.getUint32(12, true);
+    const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jsonLen)));
+    const binStart = 20 + jsonLen + 8;
+    const bin = new Uint8Array(buf, binStart);
+    const COMP = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array,
+      5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+    const NCOMP = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+    function accessor(idx) {
+      const a = gltf.accessors[idx], bv = gltf.bufferViews[a.bufferView];
+      const Type = COMP[a.componentType], n = NCOMP[a.type];
+      const start = (bv.byteOffset || 0) + (a.byteOffset || 0);
+      const stride = bv.byteStride || Type.BYTES_PER_ELEMENT * n;
+      const out = new Float32Array(a.count * n);
+      const src = new Type(bin.buffer, bin.byteOffset + start,
+        Math.floor((bin.byteLength - start) / Type.BYTES_PER_ELEMENT));
+      const step = stride / Type.BYTES_PER_ELEMENT;
+      const norm = a.normalized ? (a.componentType === 5120 ? 127 :
+        a.componentType === 5122 ? 32767 : a.componentType === 5121 ? 255 : 65535) : 1;
+      for (let i = 0; i < a.count; i++)
+        for (let c = 0; c < n; c++) out[i * n + c] = src[i * step + c] / norm;
+      return out;
+    }
+    function indices(idx) {
+      const a = gltf.accessors[idx], bv = gltf.bufferViews[a.bufferView];
+      const Type = COMP[a.componentType];
+      const start = (bv.byteOffset || 0) + (a.byteOffset || 0);
+      return new Type(bin.buffer, bin.byteOffset + start, a.count).slice();
+    }
+    const mats = (gltf.materials || []).map(function (m) {
+      const pbr = m.pbrMetallicRoughness || {};
+      const bc = pbr.baseColorFactor || [1, 1, 1, 1];
+      const mat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(bc[0], bc[1], bc[2]), flatShading: true,
+        roughness: pbr.roughnessFactor != null ? pbr.roughnessFactor : 0.62,
+        metalness: pbr.metallicFactor || 0,
+        transparent: bc[3] < 1, opacity: bc[3],
+        side: m.doubleSided ? THREE.DoubleSide : THREE.FrontSide });
+      if (m.emissiveFactor) mat.emissive = new THREE.Color(
+        m.emissiveFactor[0], m.emissiveFactor[1], m.emissiveFactor[2]);
+      mat.name = m.name || "";
+      return mat;
+    });
+    // pivot groups in GLB space (x span, y up, z tail+; nose is -z here)
+    const PIVOTS = {
+      fox: [0, 1.95, -3.95], scarf1: [0, 1.85, -3.25], scarf2: [0, 2.72, -1.85],
+      scarf3: [0, 2.6, -0.55], leg_FL: [-2.7, -1.45, -3.1], leg_FR: [2.7, -1.45, -3.1],
+      leg_RL: [-3.3, -1.45, 2.9], leg_RR: [3.3, -1.45, 2.9],
+      glow_L: [-6.1, 0.35, 2.5], glow_R: [6.1, 0.35, 2.5],
+      flame_L: [-6.1, 0.35, 2.5], flame_R: [6.1, 0.35, 2.5]
+    };
+    function pivotKey(name) {
+      if (/^fox_/.test(name) || name === "scarf_collar") return "fox";
+      if (PIVOTS[name]) return name;
+      const leg = name.match(/_(FL|FR|RL|RR)$/); if (leg) return "leg_" + leg[1];
+      const slot = name.match(/^(?:parcel|tape)_(\d+)$/); if (slot) return "slot_" + slot[1];
+      return null;
+    }
+    const root = new THREE.Group(); root.name = "cargo07";
+    const groups = {};
+    function groupFor(key) {
+      if (!groups[key]) {
+        const g = new THREE.Group(); g.name = key;
+        const p = PIVOTS[key] || [0, 0, 0]; g.position.set(p[0], p[1], p[2]);
+        groups[key] = g; root.add(g);
+      }
+      return groups[key];
+    }
+    for (const node of gltf.nodes) {
+      if (node.mesh == null) continue;
+      const prim = gltf.meshes[node.mesh].primitives[0];
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(accessor(prim.attributes.POSITION), 3));
+      if (prim.attributes.NORMAL != null)
+        geo.setAttribute("normal", new THREE.BufferAttribute(accessor(prim.attributes.NORMAL), 3));
+      if (prim.indices != null) geo.setIndex(new THREE.BufferAttribute(indices(prim.indices), 1));
+      const mesh = new THREE.Mesh(geo, mats[prim.material] || mats[0]);
+      mesh.name = node.name || ""; mesh.castShadow = true;
+      const m4 = new THREE.Matrix4();
+      if (node.matrix) m4.fromArray(node.matrix);
+      else m4.compose(
+        new THREE.Vector3().fromArray(node.translation || [0, 0, 0]),
+        new THREE.Quaternion().fromArray(node.rotation || [0, 0, 0, 1]),
+        new THREE.Vector3().fromArray(node.scale || [1, 1, 1]));
+      const key = pivotKey(mesh.name);
+      if (key) {
+        mesh.name += "_part"; // group keeps the pivot name for animation
+        const p = PIVOTS[key] || [0, 0, 0];
+        m4.premultiply(new THREE.Matrix4().makeTranslation(-p[0], -p[1], -p[2]));
+        m4.decompose(mesh.position, mesh.quaternion, mesh.scale);
+        groupFor(key).add(mesh);
+      } else {
+        m4.decompose(mesh.position, mesh.quaternion, mesh.scale);
+        root.add(mesh);
+      }
+    }
+    const wrap = new THREE.Group(); wrap.name = "cargo07wrap";
+    root.rotation.y = Math.PI; // GLB nose -z -> game forward +z
+    wrap.add(root);
+    return wrap;
+  }
+  function buildCargo(paint) {
+    if (!cargoTemplate) return buildJet(paint); // preload normally wins
+    const g = cargoTemplate.clone(true);
+    if (paint && paint.id !== "cyan") { // hangar paint recolours teal trim
+      const trim = new THREE.MeshStandardMaterial({ color: paint.color,
+        flatShading: true, roughness: 0.62 });
+      g.traverse(function (o) {
+        if (o.isMesh && o.material && o.material.name === "teal") o.material = trim;
+      });
+    }
+    const byName = {};
+    g.traverse(function (o) { if (o.name) byName[o.name] = o; });
+    const slots = [];
+    for (let i = 0; i < 14; i++) slots.push(byName["slot_" + i]);
+    g.userData = { prop: new THREE.Group(), fox: byName.fox,
+      scarfSegs: [byName.scarf1, byName.scarf2, byName.scarf3],
+      stackSlots: slots, gear: null, isCargo: true, foxYawSign: -1,
+      legs: [byName.leg_FL, byName.leg_FR, byName.leg_RL, byName.leg_RR],
+      glows: [byName.glow_L, byName.glow_R, byName.flame_L, byName.flame_R] };
+    return g;
+  }
+
   // Snow Jet no.5 (enn choice): white-cyan sleek jet, delta wing, twin
   // glow engines, fox in bubble canopy facing flight direction.
   function buildJet(paint) {
@@ -131,10 +272,12 @@ SP.plane = (function () {
     }
     g.add(stack);
     const prop = new THREE.Group(); // jet: no prop, keep interface
-    g.userData = { prop: prop, fox: fox, stackSlots: slots, gear: null };
+    g.userData = { prop: prop, fox: fox, scarfSegs: fox.userData.scarfSegs,
+      stackSlots: slots, gear: null, legs: [], glows: [], foxYawSign: 1 };
     return g;
   }
   function build(planeDef, paint) {
+    if (planeDef.id === "cargo07") return buildCargo(paint);
     if (planeDef.id === "jet") return buildJet(paint);
     const g = new THREE.Group();
     const red = SP.flatMat(P.red), creamWing = SP.flatMat(0xffffff, { map: SP.textures.wing }),
@@ -258,7 +401,8 @@ SP.plane = (function () {
       stack.add(parcel); slots.push(parcel);
     }
     g.add(stack);
-    g.userData = { prop: prop, fox: fox, stackSlots: slots, gear: gear };
+    g.userData = { prop: prop, fox: fox, scarfSegs: fox.userData.scarfSegs,
+      stackSlots: slots, gear: gear, legs: [], glows: [], foxYawSign: 1 };
     return g;
   }
   // cockpit interior: lit gauge panel, yoke, windshield frame, nose ahead.
@@ -292,20 +436,31 @@ SP.plane = (function () {
     g.add(yoke);
     // windshield frame posts
     for (const sx of [-1, 1]) {
-      const post = box(0.2, 3.8, 0.2, SP.flatMat(P.red), sx * 2.75, 0.75, -3.9);
+      const post = box(0.2, 3.8, 0.2, SP.flatMat(P.teal), sx * 2.75, 0.75, -3.9);
       post.rotation.z = sx * 0.22; g.add(post);
     }
-    const header = box(5.8, 0.32, 0.3, SP.flatMat(P.red), 0, 2.55, -3.9);
+    const header = box(5.8, 0.32, 0.3, SP.flatMat(P.teal), 0, 2.55, -3.9);
     g.add(header);
     // nose + prop disc visible over the dash
-    const nose = new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 12), SP.flatMat(P.red));
-    nose.position.set(0, -1.85, -8.2); nose.scale.set(1, 0.82, 1.5); g.add(nose);
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 12), SP.flatMat(0xf4fbff));
+    nose.position.set(0, -2.3, -8.2); nose.scale.set(1, 0.82, 1.5); g.add(nose);
     const propDisc = new THREE.Mesh(new THREE.CircleGeometry(3.6, 28),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.13,
         side: THREE.DoubleSide, depthWrite: false }));
     propDisc.position.set(0, -1.6, -10.2); g.add(propDisc);
-    g.userData = { needles: needles, yoke: yoke, propDisc: propDisc };
+    const projector = new THREE.Group();
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.04, 8, 40),
+      new THREE.MeshBasicMaterial({ color: 0x54f2ff, transparent: true, opacity: 0.9 }));
+    projector.add(ring);
+    for (const a of [0.6, 2.5, 3.7, 5.6]) {
+      const tick = box(0.09, 0.5, 0.09, new THREE.MeshBasicMaterial({ color: 0x54f2ff }),
+        Math.cos(a) * 0.88, Math.sin(a) * 0.88, 0);
+      tick.rotation.z = a + Math.PI / 2; projector.add(tick);
+    }
+    projector.position.set(0, 0.45, -5.4);
+    g.add(projector);
+    g.userData = { needles: needles, yoke: yoke, propDisc: propDisc, projector: projector };
     return g;
   }
-  return { build: build, buildCockpit: buildCockpit, buildFox: buildFox };
+  return { build: build, buildCockpit: buildCockpit, buildFox: buildFox, loadCargo: loadCargo };
 })();

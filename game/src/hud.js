@@ -52,7 +52,7 @@ SP.hud = (function () {
       const owned = !!(meta.upgrades && meta.upgrades[u.id]);
       const equipped = !!(meta.equipped && meta.equipped[u.id]);
       const row = document.createElement("div"); row.className = "shopItem";
-      row.innerHTML = "<div><b>" + u.name + "</b><span>" + u.desc + "</span></div>";
+      row.innerHTML = "<div><b>" + u.branch + " · " + u.name + "</b><span>" + u.desc + "</span></div>";
       const b = document.createElement("button");
       b.className = "buyBtn" + (equipped ? " equipped" : owned ? " owned" : "");
       b.dataset.upgrade = u.id;
@@ -67,7 +67,7 @@ SP.hud = (function () {
       const row = document.createElement("div"); row.className = "shopItem";
       row.innerHTML = "<div><b><i style='display:inline-block;width:18px;height:18px;" +
         "border-radius:5px;background:" + pt.css + ";margin-right:8px'></i>" + pt.name +
-        "</b><span>Jet trim + fox scarf paint</span></div>";
+        "</b><span>Cargo 07 trim paint</span></div>";
       const b = document.createElement("button");
       b.className = "buyBtn" + (equipped ? " equipped" : owned ? " owned" : "");
       b.dataset.paint = pt.id;
@@ -133,6 +133,10 @@ SP.hud = (function () {
     const idx = Math.round(hdg / 45) % 8;
     $("compass").textContent = [pts[(idx + 7) % 8], pts[idx], pts[(idx + 1) % 8]]
       .join("  ·  ▲  ·  ");
+    const gear = $("gearStatus");
+    if (gear) gear.textContent = f.onGround
+      ? (f.phase === "takeoff" ? "SKI GEAR DOWN · ON SNOW" : "SKI GEAR DOWN · LANDED")
+      : f.gearDown ? "SKI GEAR DOWN · LANDING" : "SKI GEAR UP · CRUISE";
     if (f.stall) warn("STALL — NOSE DOWN, ADD POWER");
     else if (f.fuel <= 0) warn("FUEL EMPTY — GLIDE TO A RUNWAY");
     else if (f.fuel < 18) warn("FUEL LOW");
@@ -147,7 +151,16 @@ SP.hud = (function () {
     $("resultDetail").innerHTML = detail;
     showScreen("results");
   }
+  // HUD projector: bracket projected on the next target (upgrade-gated
+  // label + distance; the bracket itself is the projector preview).
+  function setProjector(x, y, label, visible) {
+    const el = $("projector"); if (!el) return;
+    el.style.display = visible ? "block" : "none";
+    if (!visible) return;
+    el.style.left = x + "px"; el.style.top = y + "px";
+    $("projectorLabel").textContent = label || "";
+  }
   return { showScreen: showScreen, topScreen: topScreen, buildTitle: buildTitle,
     toast: toast, warn: warn, update: update, showResults: showResults,
-    buildHangar: buildHangar, buildRecords: buildRecords, $: $ };
+    buildHangar: buildHangar, buildRecords: buildRecords, setProjector: setProjector, $: $ };
 })();

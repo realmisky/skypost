@@ -33,6 +33,10 @@
   for (const k of ["upgrades", "equipped", "paints", "best", "achievements"])
     if (!meta[k]) meta[k] = {};
   if (typeof meta.coins !== "number") meta.coins = 0;
+  for (const pair of [["tank", "fuel"], ["gear", "legs"], ["rack", "cargo"]]) {
+    if (meta.upgrades[pair[0]]) meta.upgrades[pair[1]] = true;
+    if (meta.equipped[pair[0]]) meta.equipped[pair[1]] = true;
+  }
   function equippedUpgrades() { // only equipped upgrades touch the flight model
     const out = {};
     for (const u of SP.UPGRADES) if (meta.equipped[u.id]) out[u.id] = true;
@@ -51,13 +55,62 @@
   let camMode = "chase"; // chase | cockpit
   let score = 0, dropsDone = 0, dropsScored = 0, ringsPassed = 0;
   let dropIndex = 0, routeDone = false, landedScored = false;
-  let trauma = 0, hitStopUntil = 0, stampSquash = 0;
+  let trauma = 0, hitStopUntil = 0, stampSquash = 0, legSquash = 0, gearAnim = 1;
   let targetBeacon = null, guideArrow = null;
   const camPos = new THREE.Vector3(-330, 165, 300);
   const camLook = new THREE.Vector3(0, 90, 0);
   const keys = {};
   let mouseSteer = { x: 0, y: 0, active: false };
 
+  // Snow spray: pooled points kicked up by the skis on the takeoff roll,
+  // touchdown burst scaled by sink rate, landing roll. Pure feedback.
+  const SPRAY_N = 700;
+  const sprayPos = new Float32Array(SPRAY_N * 3), sprayVel = new Float32Array(SPRAY_N * 3);
+  const sprayLife = new Float32Array(SPRAY_N);
+  let sprayIdx = 0, sprayClock = 0;
+  const sprayGeo = new THREE.BufferGeometry();
+  sprayGeo.setAttribute("position", new THREE.BufferAttribute(sprayPos, 3));
+  const sprayCanvas = document.createElement("canvas");
+  sprayCanvas.width = sprayCanvas.height = 64;
+  const sg = sprayCanvas.getContext("2d");
+  const grad = sg.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, "rgba(255,255,255,0.95)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  sg.fillStyle = grad; sg.fillRect(0, 0, 64, 64);
+  const spray = new THREE.Points(sprayGeo, new THREE.PointsMaterial({
+    color: 0xffffff, size: 1.15, transparent: true, opacity: 0.8,
+    depthWrite: false, map: new THREE.CanvasTexture(sprayCanvas) }));
+  spray.frustumCulled = false; scene.add(spray);
+  for (let i = 0; i < SPRAY_N; i++) sprayPos[i * 3 + 1] = -999;
+  function emitSpray(origin, back, count, power) {
+    for (let n = 0; n < count; n++) {
+      const i = sprayIdx; sprayIdx = (sprayIdx + 1) % SPRAY_N;
+      sprayPos[i * 3] = origin.x + (Math.random() - 0.5) * 7;
+      sprayPos[i * 3 + 1] = origin.y - 4.2 + Math.random() * 0.8;
+      sprayPos[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 7;
+      sprayVel[i * 3] = back.x * power * (0.5 + Math.random()) + (Math.random() - 0.5) * 7;
+      sprayVel[i * 3 + 1] = 3 + Math.random() * power * 0.55;
+      sprayVel[i * 3 + 2] = back.z * power * (0.5 + Math.random()) + (Math.random() - 0.5) * 7;
+      sprayLife[i] = 0.7 + Math.random() * 0.7;
+    }
+  }
+  function updateSpray(dt) {
+    for (let i = 0; i < SPRAY_N; i++) {
+      if (sprayLife[i] <= 0) continue;
+      sprayLife[i] -= dt;
+      sprayVel[i * 3 + 1] -= 13 * dt;
+      sprayPos[i * 3] += sprayVel[i * 3] * dt;
+      sprayPos[i * 3 + 1] += sprayVel[i * 3 + 1] * dt;
+      sprayPos[i * 3 + 2] += sprayVel[i * 3 + 2] * dt;
+      if (sprayLife[i] <= 0) sprayPos[i * 3 + 1] = -999;
+    }
+    sprayGeo.attributes.position.needsUpdate = true;
+  }
+  function skiSpray(speed, burst) {
+    if (!flight) return;
+    const back = new THREE.Vector3(-Math.sin(flight.heading), 0, -Math.cos(flight.heading));
+    emitSpray(flight.pos, back, burst || 3, Math.min(17, 4 + speed * 0.32));
+  }
   function buildPlaneMesh() {
     if (planeMesh) scene.remove(planeMesh);
     planeMesh = SP.plane.build(SP.PLANES[selPlane], currentPaint());
@@ -105,6 +158,8 @@
   }
   function missionText() {
     if (!flight) return "";
+    if (flight.phase === "takeoff")
+      return "SKI TAKEOFF — HOLD SHIFT, S TO ROTATE";
     if (freeFlight) return "FREE FLIGHT — EXPLORE THE SNOW CHAIN";
     if (dropIndex < flight.route.drops.length) {
       const isl = currentTarget();
@@ -113,7 +168,7 @@
       return "DROP " + pt.name.toUpperCase() + " " + dropsDone + "/" + flight.route.drops.length +
         " · " + isl.name.toUpperCase() + " " + d + "M";
     }
-    return "ALL PARCELS AWAY — LAND AT HOME FIELD RUNWAY";
+    return "ALL PARCELS AWAY — SKI LANDING AT HOME FIELD";
   }
   function startRoute(routeIdx, planeIdx, opts) {
     freeFlight = !!(opts && opts.free);
@@ -136,13 +191,12 @@
     refreshStack();
     mode = "flight";
     SP.hud.showScreen("flight");
-    SP.hud.toast(freeFlight ? "FREE FLIGHT — NO CLOCK, NO FUEL WORRY" :
-      route.name.toUpperCase() + " — " + route.drops.length + " PARCELS", 2600);
-    if (SP.PLANES[selPlane].id === "jet") unlock("snow-jet");
+    SP.hud.toast("SKI TAKEOFF — HOLD SHIFT, S TO ROTATE", 3200);
+    if (SP.PLANES[selPlane].id === "cargo07") unlock("cargo07");
     if (route.id === "dawn") { // guided tutorial hints, first route
-      setTimeout(function () { if (mode === "flight") SP.hud.toast("STEER WITH WASD — FOLLOW THE GOLD BEAM", 2600); }, 3000);
-      setTimeout(function () { if (mode === "flight") SP.hud.toast("PRESS SPACE OVER THE RED RING TO DROP", 2600); }, 7000);
-      setTimeout(function () { if (mode === "flight") SP.hud.toast("LIGHTER = FASTER. LAND AT HOME FIELD LAST", 2600); }, 11000);
+      setTimeout(function () { if (mode === "flight") SP.hud.toast("STEER WITH WASD — FOLLOW THE GOLD BEAM", 2600); }, 6000);
+      setTimeout(function () { if (mode === "flight") SP.hud.toast("PRESS SPACE OVER THE RED RING TO DROP", 2600); }, 11000);
+      setTimeout(function () { if (mode === "flight") SP.hud.toast("LIGHTER = FASTER. SKI LAND AT HOME FIELD LAST", 2600); }, 15000);
     }
     SP.sound.start();
   }
@@ -191,9 +245,23 @@
   const flightCb = {
     onStall: function () { SP.sound.stall(); trauma = Math.min(1, trauma + 0.22); },
     onFuelOut: function () { SP.hud.toast("FUEL EMPTY — GLIDE!", 2600); },
-    onTakeoff: function () { SP.hud.toast("AIRBORNE!", 1200); },
+    onSkiSpray: function (speed) {
+      sprayClock -= 1;
+      if (sprayClock <= 0) { skiSpray(speed); sprayClock = 2; }
+    },
+    onTakeoff: function (info) {
+      skiSpray(info.speed, 42); // lift-off snow burst
+      if (info.first) {
+        const bonus = info.rating === "SMOOTH LIFT-OFF" ? 500 : 250;
+        score += bonus; unlock("ski-takeoff");
+        SP.hud.toast(info.rating + " +" + bonus + " · " +
+          Math.round(info.dist) + "M ROLL", 2800);
+      } else SP.hud.toast("AIRBORNE!", 1200);
+    },
     onTouchdown: function (info) {
       trauma = Math.min(1, trauma + Math.min(0.85, info.sink / 22)); // sink-scaled
+      legSquash = Math.min(1, 0.35 + info.sink / 14); // ski-legs compress
+      skiSpray(info.speed, Math.round(26 + info.sink * 7)); // judged spray
       SP.sound.thump(info.hard);
       if (freeFlight && info.onRunway) {
         SP.hud.toast("NICE LANDING — THROTTLE UP AND KEEP EXPLORING", 2400);
@@ -205,16 +273,19 @@
           (0.55 * sinkScore + 0.45 * speedScore));
         score += landing;
         const label = info.sink < 2.2 ? "GREASED IT!" : info.sink < 5 ? "SMOOTH LANDING" : "FIRM ARRIVAL";
-        SP.hud.toast(label + " +" + landing.toLocaleString("en-US"), 2800);
+        SP.hud.toast(label + " +" + landing.toLocaleString("en-US") +
+          " · SINK " + info.sink.toFixed(1) + " M/S", 3000);
         SP.sound.stamp();
         setTimeout(function () {
           unlock("full-route"); if (info.sink < 2.2) unlock("greased");
           finishRoute("DELIVERED!", label + " at Home Field. The fox waves from the cockpit.");
         }, 2400);
       } else if (info.onRunway) {
-        SP.hud.toast("TOUCHDOWN — THROTTLE UP TO FLY AGAIN", 2400);
+        SP.hud.toast("SKI TOUCHDOWN · SINK " + info.sink.toFixed(1) +
+          " M/S — THROTTLE UP TO FLY AGAIN", 2600);
       } else if (info.hard) {
-        SP.hud.toast("HARD TOUCHDOWN — DAMAGE " + Math.round(flight.damage) + "%", 2400);
+        SP.hud.toast("HARD TOUCHDOWN · SINK " + info.sink.toFixed(1) +
+          " M/S — DAMAGE " + Math.round(flight.damage) + "%", 2600);
       }
     },
     onCrash: function () {
@@ -232,7 +303,7 @@
     const pType = SP.PARCEL_TYPES[dropIndex % SP.PARCEL_TYPES.length];
     flight.parcelsLeft--;
     flight.dropTimer = SP.TUNING.dropCooldown *
-      (meta.equipped.rack ? 0.5 : 1); // Quick Rack upgrade
+      (meta.equipped.cargo ? 0.5 : 1); // Bay Rack upgrade
     unlock("first-drop");
     dropsDone++; dropIndex++;
     refreshStack();
@@ -244,7 +315,7 @@
       onChuteOpen: function () { SP.sound.chute(); },
       onLanded: function (res) {
         if (res.score > 0) {
-          res.score = Math.round(res.score * pType.scoreMul * (meta.equipped.rack ? 1.1 : 1));
+          res.score = Math.round(res.score * pType.scoreMul * (meta.equipped.cargo ? 1.1 : 1));
           score += res.score; dropsScored++;
           if (res.label === "BULLSEYE!") unlock("bullseye");
           SP.sound.stamp();
@@ -380,13 +451,19 @@
       vals.forEach(function (v, i) { n[i].rotation.z = 2.35 - THREE.MathUtils.clamp(v, 0, 1) * 4.7; });
       cockpit.userData.yoke.rotation.z = -f.roll * 0.9;
       cockpit.userData.yoke.position.y = -1.9 + f.pitch * 0.5;
+    } else if (SHOT) { // posed real render: lock the authored camera
+      cockpit.visible = false;
+      planeMesh.visible = true;
+      camera.position.copy(camPos);
+      camera.lookAt(camLook);
+      camera.fov = 58; camera.updateProjectionMatrix();
     } else {
       cockpit.visible = false;
       planeMesh.visible = true;
-      const back = mode === "title" ? 40 : 40;
-      const up = mode === "title" ? 10 : 12.5;
-      // look-ahead: frame the next target before the plane arrives
-      _desired.copy(f.pos).addScaledVector(_fwd, -back);
+      const back = mode === "title" ? 38 : 34, up = mode === "title" ? 10 : 11.5;
+      // rear-side 3/4 chase + look-ahead: bay/07 read, nose faces away
+      const side = new THREE.Vector3(_fwd.z, 0, -_fwd.x);
+      _desired.copy(f.pos).addScaledVector(_fwd, -back).addScaledVector(side, 12);
       _desired.y = f.pos.y + up;
       const minY = SP.world.groundHeight(_desired.x, _desired.z) + 7;
       _desired.y = Math.max(_desired.y, minY, 9); // never clip terrain
@@ -425,14 +502,34 @@
     planeMesh.userData.stackSlots.forEach(function (s) { s.scale.set(sq, 2 - sq, sq); });
     // fox: scarf streams, head tracks the next ring/target (LimboAI)
     const fox = planeMesh.userData.fox;
-    fox.userData.scarfSegs.forEach(function (seg, i) {
+    (planeMesh.userData.scarfSegs || []).forEach(function (seg, i) {
+      if (!seg) return;
       seg.rotation.x = Math.sin(t * 9 - i * 1.1) * 0.16 * (0.4 + f.speed / 70);
       seg.rotation.y = Math.sin(t * 6.3 - i) * 0.14;
+    });
+    // ski-legs: fold in cruise, deploy for landing, squash on touchdown
+    // (area-constant spring back to rest, game-feel)
+    const agl = f.pos.y - SP.world.groundHeight(f.pos.x, f.pos.z);
+    f.gearDown = f.onGround || agl < 55 || f.speed < 34;
+    gearAnim += ((f.gearDown ? 1 : 0) - gearAnim) * (1 - Math.exp(-2.6 * dt));
+    legSquash = Math.max(0, legSquash - dt * 2.8);
+    const sqY = 1 - Math.sin(legSquash * Math.PI) * 0.16;
+    (planeMesh.userData.legs || []).forEach(function (leg) {
+      if (!leg) return;
+      leg.rotation.x = (1 - gearAnim) * 0.85; // fold back along the hull
+      leg.scale.set(2 - sqY > 1.08 ? 1.08 : 2 - sqY, sqY, 1);
+    });
+    // twin engine glow breathes with throttle (event/feel, not outcome)
+    (planeMesh.userData.glows || []).forEach(function (glow, i) {
+      if (!glow) return;
+      const k = 0.55 + f.throttle * 0.85 + Math.sin(t * 17 + i) * 0.05;
+      glow.scale.set(k, k, i > 1 ? 0.4 + f.throttle * 1.1 : k);
     });
     const target = currentTarget();
     const toTarget = Math.atan2(target.x - f.pos.x, target.z - f.pos.z) - f.heading;
     const wrapped = Math.atan2(Math.sin(toTarget), Math.cos(toTarget));
-    fox.rotation.y += (THREE.MathUtils.clamp(wrapped, -0.7, 0.7) - fox.rotation.y) *
+    const yawSign = planeMesh.userData.foxYawSign || 1;
+    fox.rotation.y += (yawSign * THREE.MathUtils.clamp(wrapped, -0.7, 0.7) - fox.rotation.y) *
       (1 - Math.exp(-3 * dt));
     // beacon + guide arrow on the current target
     if (targetBeacon) {
@@ -446,7 +543,7 @@
       guideArrow.rotation.set(Math.PI / 2, 0, 0);
       guideArrow.rotation.order = "YXZ";
       guideArrow.rotation.y = Math.atan2(target.x - f.pos.x, target.z - f.pos.z);
-      guideArrow.visible = mode === "flight" && !SHOT;
+      guideArrow.visible = mode === "flight" && !SHOT && f.phase !== "takeoff";
     }
   }
   function checkRings(prevPos) {
@@ -475,16 +572,23 @@
       selRoute = 0;
       flight = SP.flight.create(SP.PLANES[0], SP.ROUTES[0], SP.daySeed());
       flight.pos.set(118, 132, 46); flight.heading = Math.atan2(420 - 118, -260 - 46);
-      flight.pitch = 0.03; flight.roll = -0.3; flight.speed = 47; flight.throttle = 0.68;
-      flight.parcelsLeft = 3;
+      flight.pitch = 0.03; flight.roll = -0.16; gearAnim = 0; flight.speed = 47; flight.throttle = 0.68;
+      flight.parcelsLeft = 6; flight.phase = "flight"; flight.onGround = false;
       score = 0; dropIndex = 0;
       refreshStack();
       mode = "title"; camMode = "chase";
       // rear-side 3/4 chase: jet + fox face the flight direction, never
       // the camera; close enough that the parcel stack reads at thumbnail
-      camPos.set(flight.pos.x - Math.sin(flight.heading) * 27 - 13, 140,
-        flight.pos.z - Math.cos(flight.heading) * 27 + 5);
-      camLook.copy(flight.pos); camLook.x += 34; camLook.y -= 13; camLook.z -= 30;
+      camPos.set(flight.pos.x - Math.sin(flight.heading) * 23 - 11, 139,
+        flight.pos.z - Math.cos(flight.heading) * 23 + 5);
+      camLook.copy(flight.pos); camLook.x += 24; camLook.y -= 10; camLook.z -= 20;
+      const aheadC = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
+      const sideC = new THREE.Vector3(aheadC.z, 0, -aheadC.x);
+      const ringC = flight.pos.clone().addScaledVector(aheadC, 155)
+        .addScaledVector(sideC, 55); ringC.y = 116;
+      const heroC = SP.world.rings[0];
+      heroC.group.position.copy(ringC); heroC.pos.copy(ringC);
+      heroC.group.rotation.y = flight.heading; heroC.heading = flight.heading;
       // a parcel already falling under its parachute toward Palm Cay
       SP.parcels.drop(flight, SP.ISLANDS[1], {});
       SP.parcels.poseFirst(new THREE.Vector3(272, 96, -118));
@@ -494,10 +598,11 @@
       flight = SP.flight.create(SP.PLANES[0], SP.ROUTES[4], SP.daySeed());
       const home = SP.ISLANDS[SP.ISLANDS.length - 1];
       const ra = Math.PI / 2.6;
-      flight.pos.set(home.x - Math.sin(ra) * 235, 63, home.z - Math.cos(ra) * 235);
+      flight.pos.set(home.x - Math.sin(ra) * 165, 50, home.z - Math.cos(ra) * 165);
       flight.heading = ra;
       flight.pitch = -0.07; flight.speed = 38; flight.throttle = 0.42;
       flight.parcelsLeft = 0; dropIndex = flight.route.drops.length;
+      flight.phase = "flight"; flight.onGround = false; flight.gearDown = true;
       score = 6840; dropsDone = 5; dropsScored = 4;
       SP.world.setTimeOfDay("dawn");
       scene.background.set(0x9fd4ee); scene.fog.color.set(0xf7c98b);
@@ -514,7 +619,8 @@
       flight.pos.set(wm.x - 95, 112, wm.z + 120);
       flight.heading = Math.atan2(wm.x + 60 - flight.pos.x, wm.z - 80 - flight.pos.z);
       flight.pitch = 0.02; flight.roll = 0.52; flight.speed = 55; flight.throttle = 0.74;
-      flight.parcelsLeft = 3; dropIndex = 1; dropsDone = 1; dropsScored = 1;
+      flight.parcelsLeft = 5; dropIndex = 1; dropsDone = 1; dropsScored = 1;
+      flight.phase = "flight"; flight.onGround = false; flight.gearDown = false; gearAnim = 0;
       flight.wind.speed = 6; flight.wind.gustNow = 2;
       score = 3120;
       refreshStack();
@@ -533,10 +639,12 @@
       flight = SP.flight.create(SP.PLANES[0], SP.ROUTES[0], SP.daySeed());
       const home = SP.ISLANDS[SP.ISLANDS.length - 1];
       const ra2 = home.runwayAngle;
-      flight.pos.set(home.x - Math.sin(ra2) * 34, SP.world.groundHeight(home.x, home.z) + 5.6,
+      flight.pos.set(home.x - Math.sin(ra2) * 34, SP.world.groundHeight(home.x, home.z) + 4.7,
         home.z - Math.cos(ra2) * 34);
       flight.heading = ra2; flight.speed = 0; flight.throttle = 0;
-      flight.parcelsLeft = 0; flight.onGround = true;
+      flight.parcelsLeft = 0; flight.onGround = true; flight.phase = "flight";
+      flight.gearDown = true; gearAnim = 1;
+      skiSpray(18, 90); skiSpray(10, 60); // touchdown snow spray, frozen
       dropIndex = 3; dropsDone = 3; dropsScored = 3; ringsPassed = 2;
       score = 9240;
       SP.world.setTimeOfDay("dawn");
@@ -545,13 +653,37 @@
       mode = "results"; camMode = "chase";
       const ahead = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
       const side = new THREE.Vector3(ahead.z, 0, -ahead.x);
-      camPos.copy(flight.pos).addScaledVector(ahead, 24).addScaledVector(side, 27);
-      camPos.y = flight.pos.y + 9;
-      camLook.copy(flight.pos); camLook.y += 6; camLook.x -= 30; camLook.z += 12;
+      camPos.copy(flight.pos).addScaledVector(ahead, 30).addScaledVector(side, 34);
+      camPos.y = flight.pos.y + 13;
+      camLook.copy(flight.pos); camLook.y += 9; camLook.x -= 26; camLook.z += 10;
       SP.hud.showResults("DELIVERED!", 9240, 3,
         "GREASED IT at Home Field. The fox waves from the cockpit." +
         "<br>Parcels on target 3/3 · Rings 2 · Fuel left 41%");
     }
+  }
+  function poseModel(view) {
+    buildPlaneMesh(); makeBeacon();
+    flight = SP.flight.create(SP.PLANES[0], SP.ROUTES[0], SP.daySeed());
+    const isl = SP.ISLANDS[0];
+    flight.pos.set(isl.x, SP.world.groundHeight(isl.x, isl.z) + 4.7, isl.z);
+    flight.heading = Math.PI / 2.6; flight.phase = "flight"; flight.onGround = true;
+    flight.gearDown = true; gearAnim = 1; flight.parcelsLeft = 14; flight.throttle = 0.55;
+    refreshStack();
+    mode = "title"; camMode = "chase";
+    const fwd = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
+    const side = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    if (view === "front") camPos.copy(flight.pos).addScaledVector(fwd, 44).add(new THREE.Vector3(0, 7, 0));
+    else if (view === "side") camPos.copy(flight.pos).addScaledVector(side, 46).add(new THREE.Vector3(0, 6, 0));
+    else if (view === "top") camPos.copy(flight.pos).add(new THREE.Vector3(0.1, 62, 0.1));
+    else if (view === "game") {
+      flight.pos.y += 95; flight.onGround = false; flight.speed = 48;
+      camPos.copy(flight.pos).addScaledVector(fwd, -40).addScaledVector(side, 10);
+      camPos.y += 12.5;
+    } else camPos.copy(flight.pos).addScaledVector(fwd, -36).addScaledVector(side, 17)
+      .add(new THREE.Vector3(0, 11, 0)); // chase rear-side 3/4
+    camLook.copy(flight.pos); camLook.y += 1;
+    document.getElementById("hud").style.display = "none";
+    document.getElementById("title").style.display = "none";
   }
   // ---------- main loop ----------
   let last = performance.now(), simT = 0;
@@ -579,6 +711,12 @@
         flight.crashed = true; flightCb.onCrash();
       }
     }
+    if (flight && mode !== "flight") {
+      document.body.dataset.state = JSON.stringify({ mode: mode, score: score,
+        plane: SP.PLANES[selPlane].id, phase: flight.phase,
+        parcels: flight.parcelsLeft, onGround: flight.onGround,
+        x: Math.round(flight.pos.x), y: Math.round(flight.pos.y), z: Math.round(flight.pos.z) });
+    }
     if (flight) {
       // title backdrop: gentle autopilot circle so the cover scene lives
       if (mode === "title" && !SHOT) {
@@ -591,6 +729,21 @@
       syncPlaneMesh(dt, simT);
       updateCamera(SHOT ? 1 : dt, simT);
     }
+    updateSpray(SHOT ? 0 : dt);
+    if (flight && mode === "flight") { // HUD projector on the next target
+      const isl = currentTarget();
+      const tp = new THREE.Vector3(isl.x, SP.world.groundHeight(isl.x, isl.z) + 34, isl.z);
+      const dist = Math.round(flight.pos.distanceTo(tp));
+      const v = tp.clone().project(camera);
+      const behind = v.z > 1;
+      const px = THREE.MathUtils.clamp((v.x * 0.5 + 0.5) * window.innerWidth, 70, window.innerWidth - 70);
+      const py = THREE.MathUtils.clamp((-v.y * 0.5 + 0.5) * window.innerHeight, 90, window.innerHeight - 90);
+      const show = !behind && flight.phase !== "takeoff" && (meta.equipped.hud || SHOT === "cockpit");
+      SP.hud.setProjector(px, py, meta.equipped.hud || SHOT === "cockpit"
+        ? isl.name.toUpperCase() + " · " + dist + "M" : "", show);
+      if (cockpit && cockpit.userData.projector)
+        cockpit.userData.projector.visible = !!(meta.equipped.hud || SHOT === "cockpit");
+    } else SP.hud.setProjector(0, 0, "", false);
     SP.parcels.update(SHOT ? 0 : dt, simT, flight ? flight.wind : { dir: 0, speed: 3, gustNow: 0 });
     SP.world.update(SHOT ? 0.016 : dt, simT,
       flight ? flight.wind : { dir: 0, speed: 3, gustNow: 0 },
@@ -607,6 +760,9 @@
         pos: flight ? [flight.pos.x, flight.pos.y, flight.pos.z] : null,
         heading: flight ? flight.heading : null, stall: flight ? flight.stall : null,
         onGround: flight ? flight.onGround : null, crashed: flight ? flight.crashed : null,
+        phase: flight ? flight.phase : null, gearDown: flight ? flight.gearDown : null,
+        liftRating: flight ? flight.liftRating : null,
+        plane: SP.PLANES[selPlane].id, planeName: SP.PLANES[selPlane].name,
         islands: SP.ISLANDS.length, routes: SP.ROUTES.length,
         parcelsTotal: SP.ROUTES.reduce(function (a, r) { return a + r.drops.length; }, 0),
         ringsTotal: SP.world.rings.length, planes: SP.PLANES.length,
@@ -618,6 +774,9 @@
     setFlight: function (patch) { Object.assign(flight, patch); },
     flight: function () { return flight; }
   };
-  if (SHOT) poseShot(SHOT); else toTitle();
-  requestAnimationFrame(frame);
+  SP.plane.loadCargo().then(function () {
+    if (SHOT === "model") poseModel(params.get("view") || "chase");
+    else if (SHOT) poseShot(SHOT); else toTitle();
+    requestAnimationFrame(frame);
+  });
 })();

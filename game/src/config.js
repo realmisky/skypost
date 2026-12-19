@@ -53,10 +53,12 @@ SP.ROUTES = [
 ];
 // 3 planes: weight is the difficulty dial, so planes differ in mass/speed.
 SP.PLANES = [
-  { id: "jet", name: "Snow Jet", desc: "Twin glow engines. Fast, smooth, fox approved.",
-    mass: 0.9, topSpeed: 78, stall: 27, turn: 1.15, unlock: 0 },
-  { id: "mono", name: "Seaplane", desc: "Pontoons for icy water. Earn 6 stamps to unlock.",
-    mass: 0.78, topSpeed: 82, stall: 30, turn: 1.25, unlock: 6 },
+  { id: "cargo07", name: "Heavy Cargo 07", desc: "Twin engines, open parcel bay, four ski-legs. The main ship.",
+    mass: 1.25, topSpeed: 64, stall: 24, turn: 0.95, unlock: 0 },
+  { id: "jet", name: "Snow Jet", desc: "Twin glow engines. Fast and smooth. Earn 6 stamps.",
+    mass: 0.9, topSpeed: 78, stall: 27, turn: 1.15, unlock: 6 },
+  { id: "mono", name: "Seaplane", desc: "Pontoons for icy water. Earn 9 stamps to unlock.",
+    mass: 0.78, topSpeed: 82, stall: 30, turn: 1.25, unlock: 9 },
   { id: "twin", name: "Cargo Hauler", desc: "Carries the whole post office. Earn 12 stamps.",
     mass: 1.35, topSpeed: 56, stall: 21, turn: 0.8, unlock: 12 }
 ];
@@ -75,13 +77,16 @@ SP.PARCEL_TYPES = [
 ];
 // Hangar shop: coins are earned by flying routes, never bought with money.
 // Every upgrade changes a real flight-model number (tested buy-equip-persist).
+// Upgrade tree: six branches, every one changes a real flight number.
 SP.UPGRADES = [
-  { id: "tank", name: "Big Tank", cost: 120, desc: "+25 fuel on every route" },
-  { id: "flaps", name: "Snow Flaps", cost: 100, desc: "Stall speed 10% lower" },
-  { id: "gear", name: "Ski Gear+", cost: 100, desc: "Harder landings, half damage" },
-  { id: "rack", name: "Quick Rack", cost: 140, desc: "Drop twice as fast, +10% parcel score" }
+  { id: "engine", branch: "ENGINE", name: "Twin Boost", cost: 140, desc: "+9% top speed, quicker throttle" },
+  { id: "legs", branch: "LEGS", name: "Ski-Legs+", cost: 100, desc: "Harder ski landings, half damage" },
+  { id: "cargo", branch: "CARGO", name: "Bay Rack", cost: 140, desc: "Parcels 20% lighter, drop twice as fast, +10% score" },
+  { id: "fuel", branch: "FUEL", name: "Big Tank", cost: 120, desc: "+25 fuel on every route" },
+  { id: "canopy", branch: "CANOPY", name: "Storm Canopy", cost: 110, desc: "Gusts hit 45% softer, stall 4% lower" },
+  { id: "hud", branch: "HUD", name: "HUD Projector", cost: 90, desc: "Projected target bracket + distance, gear readout" }
 ];
-// Paint shop: accent colour for jet trim + fox scarf. Cosmetic only.
+// Paint shop: accent colour for cargo trim. Cosmetic only.
 SP.PAINTS = [
   { id: "cyan", name: "Ice Cyan", cost: 0, color: 0x19b8d6, css: "#19b8d6" },
   { id: "red", name: "Post Red", cost: 80, color: 0xc1272d, css: "#c1272d" },
@@ -90,5 +95,6 @@ SP.PAINTS = [
 SP.ACHIEVEMENTS = [
   { id: "first-drop", name: "First Drop" }, { id: "bullseye", name: "Bullseye!" },
   { id: "ring-ace", name: "Ring Ace (3 rings)" }, { id: "full-route", name: "Route Complete" },
-  { id: "greased", name: "Greased Landing" }, { id: "snow-jet", name: "Snow Jet Pilot" }
+  { id: "greased", name: "Greased Landing" }, { id: "cargo07", name: "Cargo 07 Pilot" },
+  { id: "ski-takeoff", name: "Ski Takeoff" }
 ];
