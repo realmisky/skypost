@@ -21,7 +21,7 @@ SP.hud = (function () {
     SP.ROUTES.forEach(function (r, i) {
       const b = document.createElement("button");
       b.className = "route" + (i === selRoute ? " sel" : "");
-      b.innerHTML = "<b>" + r.name + "</b><span>" + r.goal + "</span><span>▣ " +
+      b.innerHTML = "<b>" + r.name + "</b><span>" + r.goal + "</span><span>" +
         r.drops.length + " parcels · wind " + r.wind + " kt</span>";
       b.onclick = function () { SP.sound.click(); onRoute(i); };
       routesEl.appendChild(b);
@@ -32,12 +32,12 @@ SP.hud = (function () {
       const locked = stamps < p.unlock;
       const b = document.createElement("button");
       b.className = "planeBtn" + (i === selPlane ? " sel" : "") + (locked ? " locked" : "");
-      b.innerHTML = "<b>" + (locked ? "🔒 " : "✈ ") + p.name + "</b><span>" + p.desc + "</span>";
+      b.innerHTML = "<b>" + p.name + (locked ? " (locked)" : "") + "</b><span>" + p.desc + "</span>";
       b.onclick = function () { if (!locked) { SP.sound.click(); onPlane(i); } };
       planeRow.appendChild(b);
     });
     const start = document.createElement("button");
-    start.id = "startBtn"; start.textContent = "▶ FLY";
+    start.id = "startBtn"; start.textContent = "FLY";
     start.onclick = onStart;
     planeRow.appendChild(start);
   }
@@ -50,7 +50,7 @@ SP.hud = (function () {
   function warn(text) {
     const el = $("warn");
     if (!text) { el.style.display = "none"; el.classList.remove("pulse"); return; }
-    el.textContent = "⚠ " + text;
+    el.textContent = text;
     el.style.display = "block";
     el.classList.add("pulse"); // pulse, never strobe (game-feel flash rule)
   }
@@ -69,7 +69,7 @@ SP.hud = (function () {
     if (f.parcelsLeft !== lastParcels) {
       lastParcels = f.parcelsLeft;
       $("parcels").textContent = f.parcelsLeft > 0
-        ? "▣".repeat(Math.min(f.parcelsLeft, 14)) : "— empty, land it!";
+        ? "■ ".repeat(Math.min(f.parcelsLeft, 14)).trim() : "empty — land it!";
     }
     if (score !== lastScore) {
       lastScore = score;

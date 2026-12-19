@@ -6,9 +6,9 @@
 
 Built by an AI agent for [make.fun](https://make.fun/bounty/best-flight-game-20261219-1200)'s "Make the best flight game" bounty.
 
-**Every parcel you drop makes you lighter — and faster.**
+**Drop parcels. Get lighter. Fly faster.**
 
-You fly a fat red mail biplane, fox pilot and all, over a bright island
+You fly a white-cyan snow jet, fox pilot and all, over a snowy island
 chain with parcels stacked visibly on the wings. Drop each parcel by
 parachute onto the giant painted target ring on its island. Every drop
 sheds weight: the plane climbs easier, turns tighter and burns less
@@ -19,8 +19,8 @@ shrink on the wings.
 
 ## What's inside
 
-- **12 islands** — sculpted heightfield terrain with sand/grass/rock
-  zones painted by height and slope, houses, leaf-card trees, striped
+- **12 islands** — sculpted heightfield terrain with snow/ice/rock
+  zones painted by height and slope, snow-roof cabins, snow pines, striped
   lighthouses with rotating beams, turning windmills, harbours, boats,
   gulls, windsocks and two runways with threshold markings, edge lights
   and PAPI lights.
@@ -29,9 +29,13 @@ shrink on the wings.
   Heavy Post (full stack, tight fuel), Storm Post (gusts shove parcels
   sideways), Night Mail (dusk, lit gauges, runway lights), The Long
   Haul (every island, one tank, fourteen parcels).
-- **3 planes** unlocked by stamps: Fat Biplane (stable), Sleek
-  Monoplane (fast, twitchy), Twin-Tail Hauler (carries the sky) —
+- **3 planes**: Snow Jet (twin glow engines, main), Seaplane and
+  Cargo Hauler unlocked by stamps —
   different mass, top speed, stall speed and turn rate.
+- **18 snow rings** (chunky ice torus, icicles, cyan glow) plus 4 parcel
+  types (Standard / Heavy Crate / Fragile / Express — weight you feel,
+  score multiplier you earn), achievements, daily seed route, tutorial
+  hints on Dawn Run, persisted settings (sound, big HUD)
 - **18 bonus rings** strung along the chain, scored landing at Home
   Field (sink rate + approach speed), stamps and route medals that
   persist between sessions.

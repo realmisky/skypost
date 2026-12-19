@@ -19,7 +19,12 @@ SP.flight = (function () {
       dropTimer: 0, airTime: 0
     };
   }
-  function mass(f) { return f.def.mass + f.parcelsLeft * SP.TUNING.parcelMass; }
+  function mass(f) { // parcel types: heavy crate you feel, fragile you don't
+    let m = f.def.mass;
+    for (let i = f.parcelsTotal - f.parcelsLeft; i < f.parcelsTotal; i++)
+      m += SP.PARCEL_TYPES[i % SP.PARCEL_TYPES.length].mass;
+    return m;
+  }
   function stallSpeed(f) {
     return f.def.stall * Math.sqrt(mass(f) / f.def.mass) * (f.flaps ? 0.82 : 1);
   }

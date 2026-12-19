@@ -5,8 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>SKYPOST — every parcel you drop makes you lighter, and faster</title>
 <style>
-  html,body{margin:0;padding:0;overflow:hidden;background:#79cfee;
-    font-family:"Trebuchet MS","Segoe UI",Verdana,sans-serif;color:#12303f}
+  @font-face{font-family:"Lilita One";src:url("fonts/LilitaOne-Regular.ttf") format("truetype")}
+  @font-face{font-family:"Fredoka";src:url("fonts/Fredoka.ttf") format("truetype");font-weight:300 700}
+  h1,#mission,#toast,#warn,#resultTitle,#resultScore,#startBtn,.bigBtn,#pauseCard h2{font-family:"Lilita One","Fredoka",sans-serif;font-weight:400}
+  html,body{margin:0;padding:0;overflow:hidden;background:#8fd0f2;
+    font-family:"Fredoka","Trebuchet MS",sans-serif;color:#12303f}
   #gl{position:fixed;inset:0;display:block;width:100vw;height:100vh}
   .layer{position:fixed;inset:0;pointer-events:none;z-index:5}
   /* ---------- HUD (game-ui-ux: anchored, safe area, <=15% of screen) ---------- */
@@ -53,12 +56,12 @@
     rgba(10,48,66,0) 58%,rgba(10,48,66,.55) 100%)}
   #titleHead{position:absolute;top:26px;left:0;right:0;text-align:center;color:#fff;
     text-shadow:0 5px 0 rgba(0,60,90,.45)}
-  #titleHead h1{margin:0;font-size:98px;letter-spacing:6px;line-height:.95}
+  #titleHead h1{margin:0;font-size:104px;letter-spacing:4px;line-height:.95}
   #titleHead h1 .red{color:#ffdf6b}
   #hook{font-size:31px;font-weight:900;margin-top:6px}
   #statline{font-size:27px;font-weight:900;letter-spacing:3px;color:#ffe9a8;margin-top:8px}
-  #titlePanel{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;width:min(1180px,96vw);
-    background:rgba(255,248,231,.96);border:4px solid #b22222;border-radius:22px;padding:16px 22px 18px;
+  #titlePanel{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;width:min(1180px,96vw);
+    background:rgba(255,255,255,.96);border:4px solid #0b7ea4;border-radius:22px;padding:16px 22px 18px;
     box-shadow:0 14px 40px rgba(0,40,60,.35)}
   #routes{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
   .route{pointer-events:auto;cursor:pointer;text-align:left;background:#fff;border:3px solid #cfd8dc;
@@ -93,6 +96,8 @@
   #pause{background:rgba(10,48,66,.55)}
   #pauseCard{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:#fff}
   #pauseCard h2{font-size:72px;margin:0 0 18px;letter-spacing:4px}
+  .miniBtn{pointer-events:auto;cursor:pointer;font-family:inherit;font-weight:700;font-size:15px;background:#e8f6fb;border:2px solid #0b7ea4;border-radius:10px;padding:4px 14px;color:#12303f}
+  body.bigHud #instruments .val{font-size:44px}body.bigHud #mission{font-size:38px}
   @media (max-width:900px){
     #titleHead h1{font-size:64px}#hook{font-size:22px}#statline{font-size:18px}
     #routes{grid-template-columns:repeat(3,1fr)}#mission{font-size:20px}
@@ -111,10 +116,10 @@
   </div>
   <div id="mission">DROP 0/3</div>
   <div id="compass">N · · · E · · · S · · · W · · · N</div>
-  <div id="warn">⚠ STALL</div>
+  <div id="warn">STALL</div>
   <div id="toast"></div>
   <div id="gauges">
-    <div class="lab">⛽ FUEL</div><div class="bar" id="fuelBar"><i style="width:100%"></i></div>
+    <div class="lab">FUEL</div><div class="bar" id="fuelBar"><i style="width:100%"></i></div>
     <div class="lab">THROTTLE</div><div class="bar" id="thrBar"><i style="width:60%"></i></div>
     <div class="lab">PARCELS ON BOARD</div><div id="parcels">▣▣▣</div>
   </div>
@@ -125,13 +130,13 @@
 <div class="screen on" id="title">
   <div id="titleHead">
     <h1>SKY<span class="red">POST</span></h1>
-    <div id="hook">Every parcel you drop makes you lighter — and faster.</div>
+    <div id="hook">Drop parcels. Get lighter. Fly faster.</div>
     <div id="statline">12 ISLANDS · 36 PARCELS · 6 ROUTES · 3 PLANES</div>
   </div>
   <div id="titlePanel">
     <div id="routes"></div>
     <div id="planeRow"></div>
-    <div id="controlsLine">Pick a route, then fly: WASD / arrows steer · SHIFT+CTRL throttle · SPACE drop · C camera · F flaps · P pause</div>
+    <div id="controlsLine">WASD steer · SHIFT throttle · SPACE drop · C camera · F flaps · P pause &nbsp;|&nbsp; <button id="dailyBtn" class="miniBtn">DAILY ROUTE</button> <button id="soundBtn" class="miniBtn">SOUND ON</button> <button id="hudBtn" class="miniBtn">BIG HUD</button></div>
   </div>
 </div>
 

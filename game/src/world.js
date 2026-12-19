@@ -57,8 +57,7 @@ SP.world = (function () {
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-      vertexColors: true, flatShading: true, roughness: 1,
-      map: SP.textures.grass
+      vertexColors: true, flatShading: true, roughness: 0.85
     }));
     mesh.position.set(isl.x, 0, isl.z);
     mesh.receiveShadow = true;
@@ -84,7 +83,7 @@ SP.world = (function () {
     const wallCols = [0xfff3d6, 0xffe3c2, 0xd8f3ff, 0xffe8ec];
     const body = box(15, 11, 13.5, SP.flatMat(wallCols[(rand() * 4) | 0], { map: SP.textures.woodLight }), 0, 5.5, 0);
     const roof = new THREE.Mesh(new THREE.ConeGeometry(12.4, 7.5, 4),
-      SP.flatMat(0xffffff, { map: SP.textures.roof }));
+      SP.flatMat(0xeaf6ff));
     roof.position.y = 14.4; roof.rotation.y = Math.PI / 4; roof.castShadow = true;
     const door = box(3.2, 5.6, 0.4, SP.flatMat(P.wood), 0, 2.8, 6.9);
     const winMat = new THREE.MeshBasicMaterial({ color: 0xffdf8a });
@@ -100,14 +99,15 @@ SP.world = (function () {
       SP.flatMat(P.wood, { map: SP.textures.wood }));
     trunk.position.y = 2.5; trunk.castShadow = true;
     g.add(trunk);
-    // leaf-card style canopy: three flat-shaded blobs, never a bare cone
+    // snow pine: stacked faceted tiers, white snow caps (Terrain3D zones)
     for (let i = 0; i < 3; i++) {
-      const s = 4.6 - i * 1.1;
-      const blob = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 0),
-        SP.flatMat(i % 2 ? P.grassDark : 0x2f9e57));
-      blob.position.set((rand() - 0.5) * 2.4, 6.4 + i * 2.2, (rand() - 0.5) * 2.4);
-      blob.castShadow = true;
-      g.add(blob);
+      const s = 5.2 - i * 1.25;
+      const tier = new THREE.Mesh(new THREE.ConeGeometry(s, 5.4, 8),
+        SP.flatMat(i % 2 ? 0x1e6b5a : 0x2a8568));
+      tier.position.y = 6.2 + i * 3.1; tier.castShadow = true; g.add(tier);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(s * 0.62, 2.6, 8),
+        SP.flatMat(0xffffff));
+      cap.position.y = 8.3 + i * 3.1; g.add(cap);
     }
     g.position.set(x, y, z);
     const sc = 0.85 + rand() * 0.7; g.scale.set(sc, sc, sc);
@@ -242,16 +242,27 @@ SP.world = (function () {
   }
   function airRing(x, y, z, heading) {
     const g = new THREE.Group();
-    const torus = new THREE.Mesh(new THREE.TorusGeometry(SP.TUNING.ringRadius, 2.6, 10, 36),
-      SP.flatMat(P.gold, { emissive: 0x8a5a00 }));
-    torus.castShadow = true;
+    // snow ring: chunky ice torus, snow cap, icicles, cyan glow (enn choice)
+    const R = SP.TUNING.ringRadius;
+    const torus = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.16, 20, 64),
+      new THREE.MeshStandardMaterial({ color: 0xbfeaff, roughness: 0.25, metalness: 0.1,
+        emissive: 0x1a6a8a, emissiveIntensity: 0.55 }));
     g.add(torus);
-    for (let i = 0; i < 8; i++) { // pennant flags around the ring
-      const a = i / 8 * 6.283;
-      const flag = box(6, 3, 0.3, SP.flatMat(i % 2 ? P.red : P.teal),
-        Math.cos(a) * (SP.TUNING.ringRadius + 3), Math.sin(a) * (SP.TUNING.ringRadius + 3), 0);
-      flag.rotation.z = a + Math.PI / 2;
-      g.add(flag);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.07, 12, 64),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    rim.position.z = R * 0.1; g.add(rim);
+    for (let i = 0; i < 12; i++) { // snow lumps + icicles, no dark tabs
+      const a = i / 12 * 6.283;
+      const lump = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8),
+        SP.flatMat(0xffffff));
+      lump.position.set(Math.cos(a) * R, Math.sin(a) * R + 2.2, 0);
+      lump.scale.y = 0.6; g.add(lump);
+      if (Math.sin(a) > 0.3) {
+        const ice = new THREE.Mesh(new THREE.ConeGeometry(1.1, 5, 7),
+          SP.flatMat(0xd8f4ff));
+        ice.rotation.x = Math.PI;
+        ice.position.set(Math.cos(a) * R, Math.sin(a) * R - 5, 0); g.add(ice);
+      }
     }
     g.position.set(x, y, z);
     g.rotation.y = heading;
@@ -326,7 +337,7 @@ SP.world = (function () {
     sunLight = new THREE.DirectionalLight(0xfff2d0, 1.65);
     sunLight.position.set(600, 900, 350);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.mapSize.set(1024, 1024);
     sunLight.shadow.camera.left = -420; sunLight.shadow.camera.right = 420;
     sunLight.shadow.camera.top = 420; sunLight.shadow.camera.bottom = -420;
     sunLight.shadow.camera.far = 2600;

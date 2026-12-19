@@ -2,8 +2,8 @@
 // Deterministic seeded RNG (threejs-game-skills: seeded wind/gust/daily route).
 window.SP = window.SP || {};
 SP.PALETTE = {
-  sky: 0x79cfee, horizon: 0xcdf2ff, sea: 0x1595b8, seaDeep: 0x0b6e94,
-  sand: 0xf6e3ae, grass: 0x58b368, grassDark: 0x3d9450, rock: 0x8a7f72,
+  sky: 0x8fd0f2, horizon: 0xe8f6ff, sea: 0x2a7fa8, seaDeep: 0x14506e,
+  sand: 0xeaf6ff, grass: 0xf4fbff, grassDark: 0xdceef8, rock: 0x7d8fa3,
   red: 0xc1272d, cream: 0xfff3d6, teal: 0x0b7ea4, wood: 0x9a6a42,
   roof: 0xb5502f, white: 0xffffff, gold: 0xffd166, fox: 0xe87c2e
 };
@@ -24,7 +24,7 @@ SP.daySeed = function () {
 // never show outside the island chain). x/z in metres, r = island radius.
 SP.ISLANDS = [
   { name: "Post Office Isle", x: 0,     z: 0,     r: 150, h: 16, kind: "runway" },
-  { name: "Palm Cay",         x: 420,   z: -260,  r: 105, h: 13, kind: "houses" },
+  { name: "Pine Cay",         x: 420,   z: -260,  r: 105, h: 13, kind: "houses" },
   { name: "Lighthouse Rock",  x: 820,   z: -120,  r: 95,  h: 22, kind: "lighthouse" },
   { name: "Windmill Isle",    x: 1180,  z: -520,  r: 125, h: 18, kind: "windmills" },
   { name: "Twin Peaks",       x: 1560,  z: -300,  r: 130, h: 30, kind: "peak" },
@@ -53,11 +53,11 @@ SP.ROUTES = [
 ];
 // 3 planes: weight is the difficulty dial, so planes differ in mass/speed.
 SP.PLANES = [
-  { id: "biplane", name: "Fat Biplane", desc: "Stable, forgiving, slow. The postman's friend.",
-    mass: 1.0, topSpeed: 62, stall: 24, turn: 1.0, unlock: 0 },
-  { id: "mono", name: "Sleek Monoplane", desc: "Fast and twitchy. Earn 6 stamps to unlock.",
+  { id: "jet", name: "Snow Jet", desc: "Twin glow engines. Fast, smooth, fox approved.",
+    mass: 0.9, topSpeed: 78, stall: 27, turn: 1.15, unlock: 0 },
+  { id: "mono", name: "Seaplane", desc: "Pontoons for icy water. Earn 6 stamps to unlock.",
     mass: 0.78, topSpeed: 82, stall: 30, turn: 1.25, unlock: 6 },
-  { id: "twin", name: "Twin-Tail Hauler", desc: "Carries the sky. Earn 12 stamps to unlock.",
+  { id: "twin", name: "Cargo Hauler", desc: "Carries the whole post office. Earn 12 stamps.",
     mass: 1.35, topSpeed: 56, stall: 21, turn: 0.8, unlock: 12 }
 ];
 SP.TUNING = {
@@ -65,3 +65,16 @@ SP.TUNING = {
   dropCooldown: 0.7, ringRadius: 26, targetRadius: 34,
   scoreBullseye: 1500, scoreRing: 400, scoreLandingMax: 2000
 };
+
+// 4 parcel types: weight you feel, score you earn. Cycle per drop.
+SP.PARCEL_TYPES = [
+  { id: "standard", name: "Standard", mass: 0.09, scoreMul: 1.0, color: 0xc98d4b },
+  { id: "heavy", name: "Heavy Crate", mass: 0.16, scoreMul: 1.5, color: 0x8a5a33 },
+  { id: "fragile", name: "Fragile", mass: 0.06, scoreMul: 1.3, color: 0xf2c9d8 },
+  { id: "express", name: "Express", mass: 0.07, scoreMul: 1.8, color: 0xe63946 }
+];
+SP.ACHIEVEMENTS = [
+  { id: "first-drop", name: "First Drop" }, { id: "bullseye", name: "Bullseye!" },
+  { id: "ring-ace", name: "Ring Ace (3 rings)" }, { id: "full-route", name: "Route Complete" },
+  { id: "greased", name: "Greased Landing" }, { id: "snow-jet", name: "Snow Jet Pilot" }
+];

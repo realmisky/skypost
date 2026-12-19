@@ -60,7 +60,80 @@ SP.plane = (function () {
     fox.userData.scarfSegs = scarfSegs;
     return fox;
   }
+
+  // Snow Jet no.5 (enn choice): white-cyan sleek jet, delta wing, twin
+  // glow engines, fox in bubble canopy facing flight direction.
+  function buildJet() {
+    const g = new THREE.Group();
+    const white = SP.flatMat(0xf4fbff), cyan = SP.flatMat(0x19b8d6),
+      dark = SP.flatMat(0x22384a);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 0.7, 14.5, 14), white);
+    body.rotation.x = Math.PI / 2; body.castShadow = true; g.add(body);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(1.5, 5.2, 14), cyan);
+    nose.rotation.x = Math.PI / 2; nose.position.z = 9.4; nose.castShadow = true; g.add(nose);
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.05, 10, 14, 1, true),
+      SP.flatMat(0x19b8d6, { side: THREE.DoubleSide }));
+    stripe.rotation.x = Math.PI / 2; stripe.position.set(0, 0.62, 0.6);
+    stripe.scale.set(1.001, 1, 0.3); g.add(stripe);
+    // bubble canopy + fox pilot, gaze forward
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(1.7, 16, 12),
+      new THREE.MeshStandardMaterial({ color: 0x9fe4ff, transparent: true,
+        opacity: 0.45, roughness: 0.15, metalness: 0.1 }));
+    canopy.position.set(0, 1.55, 2.6); canopy.scale.set(0.92, 0.78, 1.55); g.add(canopy);
+    const fox = buildFox(); fox.position.set(0, 1.85, 2.4); fox.scale.setScalar(0.98);
+    g.add(fox);
+    // delta wings swept back, cyan tips
+    for (const sx of [-1, 1]) {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 2.6); shape.lineTo(sx * 10.5, -3.4); shape.lineTo(sx * 10.5, -5.2);
+      shape.lineTo(0, -4.4); shape.closePath();
+      const wing = new THREE.Mesh(new THREE.ExtrudeGeometry(shape,
+        { depth: 0.38, bevelEnabled: false }), white);
+      wing.rotation.x = Math.PI / 2; wing.position.set(0, -0.35, 0.4);
+      wing.castShadow = true; g.add(wing);
+      const tip = box(2.2, 0.44, 2.0, cyan, sx * 9.6, -0.32, -3.9); g.add(tip);
+      // twin glow engines under wings
+      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.1, 4.6, 12), dark);
+      eng.rotation.x = Math.PI / 2; eng.position.set(sx * 4.6, -1.25, -2.6);
+      eng.castShadow = true; g.add(eng);
+      const glow = new THREE.Mesh(new THREE.CircleGeometry(0.82, 16),
+        new THREE.MeshBasicMaterial({ color: 0x66f2ff }));
+      glow.position.set(sx * 4.6, -1.25, -4.95); glow.rotation.y = Math.PI; g.add(glow);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.62, 3.4, 10),
+        new THREE.MeshBasicMaterial({ color: 0x9ff6ff, transparent: true, opacity: 0.75 }));
+      flame.rotation.x = -Math.PI / 2; flame.position.set(sx * 4.6, -1.25, -6.6); g.add(flame);
+      // ski gear for snow
+      const ski = box(0.7, 0.28, 5.2, cyan, sx * 2.1, -3.1, 1.6); g.add(ski);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 2.6, 6), dark);
+      leg.position.set(sx * 2.1, -1.9, 1.6); g.add(leg);
+    }
+    // tail fin cyan + horizontal tail
+    const finShape = new THREE.Shape();
+    finShape.moveTo(0, 0); finShape.lineTo(3.4, 0.3); finShape.lineTo(2.2, 4.4);
+    finShape.lineTo(0.2, 4.2); finShape.closePath();
+    const fin = new THREE.Mesh(new THREE.ExtrudeGeometry(finShape,
+      { depth: 0.36, bevelEnabled: false }), cyan);
+    fin.rotation.y = Math.PI / 2; fin.position.set(0.18, 0.7, -7.6);
+    fin.castShadow = true; g.add(fin);
+    g.add(box(8.6, 0.34, 2.4, white, 0, 0.5, -6.9));
+    // parcel stack on wing roots — shrinks per drop (the hook, drawn)
+    const parcelMat = SP.flatMat(0xffffff, { map: SP.textures.parcel });
+    const stack = new THREE.Group(); const slots = [];
+    const positions = [[-3.2,0.85,0.2],[3.2,0.85,0.2],[-5.6,0.85,-1.2],[5.6,0.85,-1.2],
+      [-3.2,2.95,0.2],[3.2,2.95,0.2],[-4.4,0.85,-0.5],[4.4,0.85,-0.5],
+      [-4.4,2.95,-0.5],[4.4,2.95,-0.5],[0,1.7,-4.6],[0,1.7,-6.2],
+      [-1.9,0.85,1.4],[1.9,0.85,1.4]];
+    for (const p of positions) {
+      const parcel = box(2.4, 2.0, 2.4, parcelMat, p[0], p[1], p[2]);
+      stack.add(parcel); slots.push(parcel);
+    }
+    g.add(stack);
+    const prop = new THREE.Group(); // jet: no prop, keep interface
+    g.userData = { prop: prop, fox: fox, stackSlots: slots, gear: null };
+    return g;
+  }
   function build(planeDef) {
+    if (planeDef.id === "jet") return buildJet();
     const g = new THREE.Group();
     const red = SP.flatMat(P.red), creamWing = SP.flatMat(0xffffff, { map: SP.textures.wing }),
       dark = SP.flatMat(0x333333), wood = SP.flatMat(P.wood, { map: SP.textures.wood });

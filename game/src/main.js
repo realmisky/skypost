@@ -8,7 +8,7 @@
   const FAST = Math.min(6, Math.max(1, parseFloat(params.get("fast") || "1") || 1)); // QA time scale
   const canvas = document.getElementById("gl");
   const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputEncoding = THREE.sRGBEncoding;
@@ -27,7 +27,7 @@
   SP.parcels.init(scene);
 
   // ---------- persistent stamps / unlocks ----------
-  let meta = { stamps: 0, best: {} };
+  let meta = { stamps: 0, best: {}, achievements: {}, settings: { sound: true, bigHud: false } };
   try { meta = Object.assign(meta, JSON.parse(localStorage.getItem("skypost_meta") || "{}")); } catch (e) {}
   function saveMeta() { try { localStorage.setItem("skypost_meta", JSON.stringify(meta)); } catch (e) {} }
 
@@ -83,13 +83,21 @@
     slots.forEach(function (s, i) { s.visible = i < flight.parcelsLeft; });
     stampSquash = 1;
   }
+  function unlock(id) {
+    if (!meta.achievements) meta.achievements = {};
+    if (meta.achievements[id]) return;
+    meta.achievements[id] = true; saveMeta();
+    const a = SP.ACHIEVEMENTS.find(function (x) { return x.id === id; });
+    if (a) SP.hud.toast("ACHIEVEMENT: " + a.name, 2400);
+  }
   function missionText() {
     if (!flight) return "";
     if (dropIndex < flight.route.drops.length) {
       const isl = currentTarget();
       const d = Math.round(flight.pos.distanceTo(new THREE.Vector3(isl.x, flight.pos.y, isl.z)));
-      return "DROP " + dropsDone + "/" + flight.route.drops.length +
-        " · " + isl.name.toUpperCase() + " " + d + "M · SPACE TO DROP";
+      const pt = SP.PARCEL_TYPES[dropIndex % SP.PARCEL_TYPES.length];
+      return "DROP " + pt.name.toUpperCase() + " " + dropsDone + "/" + flight.route.drops.length +
+        " · " + isl.name.toUpperCase() + " " + d + "M";
     }
     return "ALL PARCELS AWAY — LAND AT HOME FIELD RUNWAY";
   }
@@ -112,6 +120,12 @@
     mode = "flight";
     SP.hud.showScreen("flight");
     SP.hud.toast(route.name.toUpperCase() + " — " + route.drops.length + " PARCELS", 2600);
+    if (SP.PLANES[selPlane].id === "jet") unlock("snow-jet");
+    if (route.id === "dawn") { // guided tutorial hints, first route
+      setTimeout(function () { if (mode === "flight") SP.hud.toast("STEER WITH WASD — FOLLOW THE GOLD BEAM", 2600); }, 3000);
+      setTimeout(function () { if (mode === "flight") SP.hud.toast("PRESS SPACE OVER THE RED RING TO DROP", 2600); }, 7000);
+      setTimeout(function () { if (mode === "flight") SP.hud.toast("LIGHTER = FASTER. LAND AT HOME FIELD LAST", 2600); }, 11000);
+    }
     SP.sound.start();
   }
   function toTitle() {
@@ -168,6 +182,7 @@
         SP.hud.toast(label + " +" + landing.toLocaleString("en-US"), 2800);
         SP.sound.stamp();
         setTimeout(function () {
+          unlock("full-route"); if (info.sink < 2.2) unlock("greased");
           finishRoute("DELIVERED!", label + " at Home Field. The fox waves from the cockpit.");
         }, 2400);
       } else if (info.onRunway) {
@@ -188,18 +203,22 @@
     if (mode !== "flight" || !flight || flight.onGround || flight.crashed) return;
     if (flight.parcelsLeft <= 0 || flight.dropTimer > 0) return;
     const target = currentTarget();
+    const pType = SP.PARCEL_TYPES[dropIndex % SP.PARCEL_TYPES.length];
     flight.parcelsLeft--; flight.dropTimer = SP.TUNING.dropCooldown;
+    unlock("first-drop");
     dropsDone++; dropIndex++;
     refreshStack();
     SP.parcels.drop(flight, target, {
       onRelease: function () {
         SP.sound.drop();
-        SP.hud.toast("PARCEL AWAY — LIGHTER, FASTER!", 1300);
+        SP.hud.toast(pType.name.toUpperCase() + " AWAY — LIGHTER, FASTER!", 1300);
       },
       onChuteOpen: function () { SP.sound.chute(); },
       onLanded: function (res) {
         if (res.score > 0) {
+          res.score = Math.round(res.score * pType.scoreMul);
           score += res.score; dropsScored++;
+          if (res.label === "BULLSEYE!") unlock("bullseye");
           SP.sound.stamp();
           hitStopUntil = performance.now() + 90; // stamp hit-stop, real-time restore
           SP.hud.toast(res.label + " +" + res.score.toLocaleString("en-US") +
@@ -246,6 +265,25 @@
   document.getElementById("routesBtn").onclick = toTitle;
   document.getElementById("resumeBtn").onclick = function () { mode = "flight"; SP.hud.showScreen("flight"); };
   document.getElementById("quitBtn").onclick = toTitle;
+  // settings + daily route (persisted in meta)
+  function applySettings() {
+    document.body.classList.toggle("bigHud", !!(meta.settings && meta.settings.bigHud));
+    const sb = document.getElementById("soundBtn");
+    if (sb) sb.textContent = meta.settings && meta.settings.sound === false ? "SOUND OFF" : "SOUND ON";
+  }
+  document.getElementById("dailyBtn").onclick = function () {
+    startRoute(SP.daySeed() % SP.ROUTES.length, selPlane); // daily seed route
+  };
+  document.getElementById("soundBtn").onclick = function () {
+    if (!meta.settings) meta.settings = {};
+    meta.settings.sound = SP.sound.toggleMute() ? false : true;
+    saveMeta(); applySettings();
+  };
+  document.getElementById("hudBtn").onclick = function () {
+    if (!meta.settings) meta.settings = {};
+    meta.settings.bigHud = !meta.settings.bigHud; saveMeta(); applySettings();
+  };
+  applySettings();
 
   function readInput() {
     let pitch = 0, roll = 0, thr = 0;
@@ -300,7 +338,7 @@
       camPos.lerp(_desired, k);
       camera.position.copy(camPos);
       _look.copy(f.pos).addScaledVector(_fwd, 55); // heading look-ahead
-      _look.y = f.pos.y + (mode === "title" ? -9 : 3.5) + Math.sin(f.pitch) * 26;
+      _look.y = f.pos.y + (mode === "title" ? -24 : 3.5) + Math.sin(f.pitch) * 26;
       camLook.lerp(_look, 1 - Math.exp(-5 * dt));
       camera.lookAt(camLook);
       camera.rotation.z += f.roll * 0.32; // partial bank roll only
@@ -365,7 +403,7 @@
         const before = prevPos.clone().sub(ring.pos).dot(n);
         const after = flight.pos.clone().sub(ring.pos).dot(n);
         if (before === 0 || Math.sign(before) !== Math.sign(after) || d < 12) {
-          ring.passed = true; ring.pulse = 1; ringsPassed++;
+          ring.passed = true; ring.pulse = 1; ringsPassed++; if (ringsPassed >= 3) unlock("ring-ace");
           score += SP.TUNING.scoreRing;
           SP.sound.ring();
           hitStopUntil = performance.now() + 70;
@@ -392,11 +430,8 @@
       // a parcel already falling under its parachute toward Palm Cay
       SP.parcels.drop(flight, SP.ISLANDS[1], {});
       SP.parcels.poseFirst(new THREE.Vector3(272, 96, -118));
-      toTitle();
-      document.getElementById("hud").style.display = "block";
-      for (const id of ["mission", "compass", "gauges", "scoreBox", "hint"])
-        document.getElementById(id).style.display = "none";
-      SP.hud.update(flight, "DROP 0/3", 0);
+      toTitle(); // clean menu: no HUD, no banner over the title (enn)
+      document.getElementById("hud").style.display = "none";
     } else if (name === "cockpit") {
       flight = SP.flight.create(SP.PLANES[0], SP.ROUTES[4], SP.daySeed());
       const home = SP.ISLANDS[SP.ISLANDS.length - 1];
