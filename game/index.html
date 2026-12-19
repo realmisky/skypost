@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SKYPOST — every parcel you drop makes you lighter, and faster</title>
+<style>
+  html,body{margin:0;padding:0;overflow:hidden;background:#79cfee;
+    font-family:"Trebuchet MS","Segoe UI",Verdana,sans-serif;color:#12303f}
+  #gl{position:fixed;inset:0;display:block;width:100vw;height:100vh}
+  .layer{position:fixed;inset:0;pointer-events:none;z-index:5}
+  /* ---------- HUD (game-ui-ux: anchored, safe area, <=15% of screen) ---------- */
+  #hud{font-weight:900}
+  #instruments{position:absolute;top:16px;left:20px;background:rgba(10,48,66,.62);
+    border:3px solid rgba(255,255,255,.85);border-radius:16px;padding:10px 18px 12px;
+    color:#fff;text-shadow:0 2px 0 rgba(0,40,60,.5);min-width:210px}
+  #instruments .row{display:flex;justify-content:space-between;gap:18px;line-height:1.18}
+  #instruments .lab{font-size:19px;letter-spacing:2px;color:#ffe9a8}
+  #instruments .val{font-size:34px}
+  #instruments .unit{font-size:17px;color:#bfeaff}
+  #mission{position:absolute;top:16px;left:50%;transform:translateX(-50%);
+    background:rgba(178,34,34,.92);border:3px solid #fff;border-radius:16px;
+    color:#fff;font-size:30px;letter-spacing:1px;padding:8px 30px;white-space:nowrap;
+    text-shadow:0 2px 0 rgba(90,0,0,.45)}
+  #compass{position:absolute;top:82px;left:50%;transform:translateX(-50%);
+    background:rgba(10,48,66,.5);border-radius:10px;color:#fff;font-size:19px;
+    letter-spacing:6px;padding:3px 18px;white-space:nowrap}
+  #gauges{position:absolute;left:20px;bottom:18px;background:rgba(10,48,66,.62);
+    border:3px solid rgba(255,255,255,.85);border-radius:16px;padding:12px 18px;color:#fff;min-width:230px}
+  #gauges .lab{font-size:19px;letter-spacing:2px;color:#ffe9a8}
+  .bar{height:18px;background:rgba(255,255,255,.25);border-radius:9px;margin:5px 0 10px;overflow:hidden}
+  .bar>i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#ffb03a,#ffe066);transition:width .18s}
+  #fuelBar>i{background:linear-gradient(90deg,#2ec4a6,#a7f3d0)}
+  #fuelBar.low>i{background:linear-gradient(90deg,#e63946,#ffb03a)}
+  #parcels{font-size:26px;letter-spacing:3px;color:#fff}
+  #scoreBox{position:absolute;right:20px;bottom:18px;text-align:right;background:rgba(10,48,66,.62);
+    border:3px solid rgba(255,255,255,.85);border-radius:16px;padding:10px 18px;color:#fff}
+  #scoreBox .lab{font-size:18px;letter-spacing:2px;color:#ffe9a8}
+  #scoreVal{font-size:40px;line-height:1.05}
+  #warn{position:absolute;top:24%;left:50%;transform:translateX(-50%);display:none;
+    background:rgba(178,34,34,.94);border:4px solid #fff;border-radius:16px;color:#fff;
+    font-size:40px;letter-spacing:3px;padding:8px 36px}
+  #warn.pulse{animation:pulse .9s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+  #toast{position:absolute;top:34%;left:50%;transform:translateX(-50%);display:none;
+    color:#fff;font-size:46px;letter-spacing:1px;text-shadow:0 4px 0 rgba(0,60,90,.55);white-space:nowrap}
+  #hint{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);color:#fff;
+    font-size:19px;font-weight:800;background:rgba(10,48,66,.5);border-radius:10px;padding:5px 18px;white-space:nowrap}
+  /* ---------- screens (stack: title -> flight -> pause/results) ---------- */
+  .screen{position:fixed;inset:0;z-index:10;display:none;pointer-events:auto}
+  .screen.on{display:block}
+  #title{background:linear-gradient(180deg,rgba(20,80,110,.18) 0%,rgba(20,80,110,0) 34%,
+    rgba(10,48,66,0) 58%,rgba(10,48,66,.55) 100%)}
+  #titleHead{position:absolute;top:26px;left:0;right:0;text-align:center;color:#fff;
+    text-shadow:0 5px 0 rgba(0,60,90,.45)}
+  #titleHead h1{margin:0;font-size:98px;letter-spacing:6px;line-height:.95}
+  #titleHead h1 .red{color:#ffdf6b}
+  #hook{font-size:31px;font-weight:900;margin-top:6px}
+  #statline{font-size:27px;font-weight:900;letter-spacing:3px;color:#ffe9a8;margin-top:8px}
+  #titlePanel{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;width:min(1180px,96vw);
+    background:rgba(255,248,231,.96);border:4px solid #b22222;border-radius:22px;padding:16px 22px 18px;
+    box-shadow:0 14px 40px rgba(0,40,60,.35)}
+  #routes{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+  .route{pointer-events:auto;cursor:pointer;text-align:left;background:#fff;border:3px solid #cfd8dc;
+    border-radius:14px;padding:10px 12px;font-family:inherit;color:#12303f}
+  .route b{display:block;font-size:18px;line-height:1.1}
+  .route span{display:block;font-size:13.5px;font-weight:700;color:#40606f;margin-top:4px;line-height:1.25}
+  .route.sel{border-color:#b22222;background:#fff3d6;box-shadow:0 0 0 3px #ffd166}
+  .route:focus-visible,.planeBtn:focus-visible,#startBtn:focus-visible{outline:4px solid #0b7ea4;outline-offset:2px}
+  #planeRow{display:flex;gap:10px;align-items:stretch;margin-top:12px}
+  .planeBtn{pointer-events:auto;cursor:pointer;flex:1;background:#e8f6fb;border:3px solid #cfd8dc;
+    border-radius:14px;padding:9px 14px;font-family:inherit;color:#12303f;text-align:left}
+  .planeBtn b{font-size:20px}.planeBtn span{display:block;font-size:15px;font-weight:700;color:#40606f}
+  .planeBtn.sel{border-color:#0b7ea4;background:#d8f3ff;box-shadow:0 0 0 3px #7fd4f2}
+  .planeBtn.locked{opacity:.55}
+  #startBtn{pointer-events:auto;cursor:pointer;background:#b22222;color:#fff;border:4px solid #7d1414;
+    border-radius:16px;font-family:inherit;font-size:34px;font-weight:900;letter-spacing:2px;
+    padding:10px 44px;box-shadow:0 6px 0 #7d1414}
+  #startBtn:hover{background:#c92a2a}
+  #controlsLine{margin-top:10px;text-align:center;font-size:17px;font-weight:800;color:#40606f}
+  /* results */
+  #results{background:rgba(10,48,66,.28)}
+  #resultCard{position:absolute;top:9%;left:50%;transform:translateX(-50%);text-align:center;color:#fff;
+    text-shadow:0 5px 0 rgba(0,60,90,.5)}
+  #resultTitle{font-size:104px;font-weight:900;letter-spacing:4px;line-height:1}
+  #resultScore{font-size:76px;font-weight:900;color:#ffe066;line-height:1.1}
+  #resultStamps{font-size:52px;letter-spacing:16px;color:#ffe066}
+  #resultDetail{font-size:26px;font-weight:900;margin-top:8px;line-height:1.5}
+  #resultBtns{margin-top:20px;display:flex;gap:14px;justify-content:center}
+  .bigBtn{pointer-events:auto;cursor:pointer;background:#b22222;color:#fff;border:4px solid #fff;
+    border-radius:16px;font-family:inherit;font-size:28px;font-weight:900;padding:10px 36px}
+  .bigBtn.alt{background:#0b7ea4}
+  #pause{background:rgba(10,48,66,.55)}
+  #pauseCard{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:#fff}
+  #pauseCard h2{font-size:72px;margin:0 0 18px;letter-spacing:4px}
+  @media (max-width:900px){
+    #titleHead h1{font-size:64px}#hook{font-size:22px}#statline{font-size:18px}
+    #routes{grid-template-columns:repeat(3,1fr)}#mission{font-size:20px}
+    #instruments .val{font-size:24px}#resultTitle{font-size:56px}
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div class="layer" id="hud" style="display:none">
+  <div id="instruments">
+    <div class="row"><span class="lab">ALT</span><span><span class="val" id="altVal">0</span> <span class="unit">FT</span></span></div>
+    <div class="row"><span class="lab">SPD</span><span><span class="val" id="spdVal">0</span> <span class="unit">KT</span></span></div>
+    <div class="row"><span class="lab">HDG</span><span><span class="val" id="hdgVal">000</span><span class="unit">°</span></span></div>
+  </div>
+  <div id="mission">DROP 0/3</div>
+  <div id="compass">N · · · E · · · S · · · W · · · N</div>
+  <div id="warn">⚠ STALL</div>
+  <div id="toast"></div>
+  <div id="gauges">
+    <div class="lab">⛽ FUEL</div><div class="bar" id="fuelBar"><i style="width:100%"></i></div>
+    <div class="lab">THROTTLE</div><div class="bar" id="thrBar"><i style="width:60%"></i></div>
+    <div class="lab">PARCELS ON BOARD</div><div id="parcels">▣▣▣</div>
+  </div>
+  <div id="scoreBox"><div class="lab">SCORE</div><div id="scoreVal">0</div><div class="lab" id="windVal">WIND 0 KT</div></div>
+  <div id="hint">WASD steer · SHIFT/CTRL throttle · SPACE drop parcel · C cockpit · F flaps</div>
+</div>
+
+<div class="screen on" id="title">
+  <div id="titleHead">
+    <h1>SKY<span class="red">POST</span></h1>
+    <div id="hook">Every parcel you drop makes you lighter — and faster.</div>
+    <div id="statline">12 ISLANDS · 36 PARCELS · 6 ROUTES · 3 PLANES</div>
+  </div>
+  <div id="titlePanel">
+    <div id="routes"></div>
+    <div id="planeRow"></div>
+    <div id="controlsLine">Pick a route, then fly: WASD / arrows steer · SHIFT+CTRL throttle · SPACE drop · C camera · F flaps · P pause</div>
+  </div>
+</div>
+
+<div class="screen" id="results">
+  <div id="resultCard">
+    <div id="resultTitle">DELIVERED!</div>
+    <div id="resultScore">9,240</div>
+    <div id="resultStamps">★ ★ ★</div>
+    <div id="resultDetail"></div>
+    <div id="resultBtns">
+      <button class="bigBtn" id="againBtn">FLY AGAIN</button>
+      <button class="bigBtn alt" id="routesBtn">ROUTES</button>
+    </div>
+  </div>
+</div>
+
+<div class="screen" id="pause">
+  <div id="pauseCard">
+    <h2>PAUSED</h2>
+    <button class="bigBtn" id="resumeBtn">RESUME</button>
+    <button class="bigBtn alt" id="quitBtn">QUIT TO ROUTES</button>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="src/config.js"></script>
+<script src="src/textures.js"></script>
+<script src="src/world.js"></script>
+<script src="src/plane.js"></script>
+<script src="src/flight.js"></script>
+<script src="src/parcels.js"></script>
+<script src="src/sound.js"></script>
+<script src="src/hud.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
