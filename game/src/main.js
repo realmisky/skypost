@@ -27,14 +27,27 @@
   SP.parcels.init(scene);
 
   // ---------- persistent stamps / unlocks ----------
-  let meta = { stamps: 0, best: {}, achievements: {}, settings: { sound: true, bigHud: false } };
+  let meta = { stamps: 0, coins: 0, best: {}, achievements: {}, upgrades: {},
+    equipped: {}, paints: {}, paint: "cyan", settings: { sound: true, bigHud: false } };
   try { meta = Object.assign(meta, JSON.parse(localStorage.getItem("skypost_meta") || "{}")); } catch (e) {}
+  for (const k of ["upgrades", "equipped", "paints", "best", "achievements"])
+    if (!meta[k]) meta[k] = {};
+  if (typeof meta.coins !== "number") meta.coins = 0;
+  function equippedUpgrades() { // only equipped upgrades touch the flight model
+    const out = {};
+    for (const u of SP.UPGRADES) if (meta.equipped[u.id]) out[u.id] = true;
+    return out;
+  }
+  function currentPaint() {
+    return SP.PAINTS.find(function (x) { return x.id === meta.paint; }) || SP.PAINTS[0];
+  }
   function saveMeta() { try { localStorage.setItem("skypost_meta", JSON.stringify(meta)); } catch (e) {} }
 
   // ---------- state ----------
   let selRoute = 0, selPlane = 0;
   let planeMesh = null, cockpit = null, flight = null;
-  let mode = "title"; // title | flight | pause | results
+  let mode = "title"; // title | flight | pause | results | hangar | records
+  let freeFlight = false;
   let camMode = "chase"; // chase | cockpit
   let score = 0, dropsDone = 0, dropsScored = 0, ringsPassed = 0;
   let dropIndex = 0, routeDone = false, landedScored = false;
@@ -47,7 +60,7 @@
 
   function buildPlaneMesh() {
     if (planeMesh) scene.remove(planeMesh);
-    planeMesh = SP.plane.build(SP.PLANES[selPlane]);
+    planeMesh = SP.plane.build(SP.PLANES[selPlane], currentPaint());
     scene.add(planeMesh);
     if (!cockpit) { cockpit = SP.plane.buildCockpit(); scene.add(cockpit); }
     cockpit.visible = false;
@@ -92,6 +105,7 @@
   }
   function missionText() {
     if (!flight) return "";
+    if (freeFlight) return "FREE FLIGHT — EXPLORE THE SNOW CHAIN";
     if (dropIndex < flight.route.drops.length) {
       const isl = currentTarget();
       const d = Math.round(flight.pos.distanceTo(new THREE.Vector3(isl.x, flight.pos.y, isl.z)));
@@ -101,14 +115,17 @@
     }
     return "ALL PARCELS AWAY — LAND AT HOME FIELD RUNWAY";
   }
-  function startRoute(routeIdx, planeIdx) {
+  function startRoute(routeIdx, planeIdx, opts) {
+    freeFlight = !!(opts && opts.free);
     selRoute = routeIdx; selPlane = planeIdx;
     const route = SP.ROUTES[selRoute];
     buildPlaneMesh();
     makeBeacon();
     SP.parcels.clear();
     for (const r of SP.world.rings) { r.passed = false; r.group.visible = true; }
-    flight = SP.flight.create(SP.PLANES[selPlane], route, SP.daySeed() + selRoute * 977);
+    flight = SP.flight.create(SP.PLANES[selPlane], route,
+      SP.daySeed() + selRoute * 977, equippedUpgrades());
+    if (freeFlight) flight.fuel = 999; // no fuel pressure, just explore
     score = 0; dropsDone = 0; dropsScored = 0; ringsPassed = 0;
     dropIndex = 0; routeDone = false; landedScored = false; trauma = 0;
     camMode = "chase";
@@ -119,7 +136,8 @@
     refreshStack();
     mode = "flight";
     SP.hud.showScreen("flight");
-    SP.hud.toast(route.name.toUpperCase() + " — " + route.drops.length + " PARCELS", 2600);
+    SP.hud.toast(freeFlight ? "FREE FLIGHT — NO CLOCK, NO FUEL WORRY" :
+      route.name.toUpperCase() + " — " + route.drops.length + " PARCELS", 2600);
     if (SP.PLANES[selPlane].id === "jet") unlock("snow-jet");
     if (route.id === "dawn") { // guided tutorial hints, first route
       setTimeout(function () { if (mode === "flight") SP.hud.toast("STEER WITH WASD — FOLLOW THE GOLD BEAM", 2600); }, 3000);
@@ -150,16 +168,22 @@
     const frac = flight.route.drops.length ? dropsScored / flight.route.drops.length : 0;
     const stamps = title.indexOf("DELIVERED") === 0
       ? (frac >= 0.85 ? 3 : frac >= 0.55 ? 2 : 1) : 0;
+    let coinsEarned = 0;
     if (stamps > 0) {
       meta.stamps += stamps;
-      const key = flight.route.id;
-      meta.best[key] = Math.max(meta.best[key] || 0, score);
+      coinsEarned = stamps * 40 + Math.round(score / 50); // hangar currency
+      meta.coins = (meta.coins || 0) + coinsEarned;
+      saveMeta();
+    }
+    if (!freeFlight && score > 0) { // records keep every best, win or crash
+      meta.best[flight.route.id] = Math.max(meta.best[flight.route.id] || 0, score);
       saveMeta();
     }
     SP.hud.showResults(title, score, stamps, detail +
       "<br>Parcels on target " + dropsScored + "/" + flight.route.drops.length +
       " · Rings " + ringsPassed + " · Fuel left " + Math.round(flight.fuel) + "%" +
-      "<br>Total stamps ★ " + meta.stamps);
+       "<br>Total stamps ★ " + meta.stamps + " · Coins +" + coinsEarned +
+      " (balance " + (meta.coins || 0) + ") — spend them in the HANGAR");
     SP.sound.setFlight(0, 0, false);
     if (stamps === 3) SP.sound.stamp();
   }
@@ -171,7 +195,9 @@
     onTouchdown: function (info) {
       trauma = Math.min(1, trauma + Math.min(0.85, info.sink / 22)); // sink-scaled
       SP.sound.thump(info.hard);
-      if (dropIndex >= flight.route.drops.length && info.onRunway && !landedScored) {
+      if (freeFlight && info.onRunway) {
+        SP.hud.toast("NICE LANDING — THROTTLE UP AND KEEP EXPLORING", 2400);
+      } else if (dropIndex >= flight.route.drops.length && info.onRunway && !landedScored) {
         landedScored = true;
         const sinkScore = Math.max(0, 1 - info.sink / 12);
         const speedScore = Math.max(0, 1 - Math.abs(info.speed - 30) / 45);
@@ -204,7 +230,9 @@
     if (flight.parcelsLeft <= 0 || flight.dropTimer > 0) return;
     const target = currentTarget();
     const pType = SP.PARCEL_TYPES[dropIndex % SP.PARCEL_TYPES.length];
-    flight.parcelsLeft--; flight.dropTimer = SP.TUNING.dropCooldown;
+    flight.parcelsLeft--;
+    flight.dropTimer = SP.TUNING.dropCooldown *
+      (meta.equipped.rack ? 0.5 : 1); // Quick Rack upgrade
     unlock("first-drop");
     dropsDone++; dropIndex++;
     refreshStack();
@@ -216,7 +244,7 @@
       onChuteOpen: function () { SP.sound.chute(); },
       onLanded: function (res) {
         if (res.score > 0) {
-          res.score = Math.round(res.score * pType.scoreMul);
+          res.score = Math.round(res.score * pType.scoreMul * (meta.equipped.rack ? 1.1 : 1));
           score += res.score; dropsScored++;
           if (res.label === "BULLSEYE!") unlock("bullseye");
           SP.sound.stamp();
@@ -274,6 +302,34 @@
   document.getElementById("dailyBtn").onclick = function () {
     startRoute(SP.daySeed() % SP.ROUTES.length, selPlane); // daily seed route
   };
+  document.getElementById("freeBtn").onclick = function () {
+    startRoute(0, selPlane, { free: true }); // explore, practice drops
+  };
+  function openHangar() {
+    mode = "hangar";
+    SP.hud.buildHangar(meta, function (id) {
+      const u = SP.UPGRADES.find(function (x) { return x.id === id; });
+      if (!meta.upgrades[id]) { // buy
+        if ((meta.coins || 0) < u.cost) return;
+        meta.coins -= u.cost; meta.upgrades[id] = true; meta.equipped[id] = true;
+      } else meta.equipped[id] = !meta.equipped[id]; // equip / unequip
+      saveMeta(); openHangar();
+    }, function (id) {
+      const pt = SP.PAINTS.find(function (x) { return x.id === id; });
+      if (pt.cost > 0 && !meta.paints[id]) { // buy paint
+        if ((meta.coins || 0) < pt.cost) return;
+        meta.coins -= pt.cost; meta.paints[id] = true;
+      }
+      meta.paint = id; saveMeta(); buildPlaneMesh(); openHangar();
+    });
+    SP.hud.showScreen("hangar");
+  }
+  document.getElementById("hangarBtn").onclick = openHangar;
+  document.getElementById("hangarClose").onclick = toTitle;
+  document.getElementById("recordsBtn").onclick = function () {
+    mode = "records"; SP.hud.buildRecords(meta); SP.hud.showScreen("records");
+  };
+  document.getElementById("recordsClose").onclick = toTitle;
   document.getElementById("soundBtn").onclick = function () {
     if (!meta.settings) meta.settings = {};
     meta.settings.sound = SP.sound.toggleMute() ? false : true;
@@ -383,14 +439,14 @@
       targetBeacon.position.set(target.x, SP.world.groundHeight(target.x, target.z), target.z);
       const chev = targetBeacon.getObjectByName("chevron");
       if (chev) { chev.position.y = 112 + Math.sin(t * 2.4) * 7; chev.rotation.y += dt * 1.6; }
-      targetBeacon.visible = mode === "flight";
+      targetBeacon.visible = mode === "flight" && !SHOT;
     }
     if (guideArrow) {
       guideArrow.position.copy(f.pos); guideArrow.position.y += 11;
       guideArrow.rotation.set(Math.PI / 2, 0, 0);
       guideArrow.rotation.order = "YXZ";
       guideArrow.rotation.y = Math.atan2(target.x - f.pos.x, target.z - f.pos.z);
-      guideArrow.visible = mode === "flight";
+      guideArrow.visible = mode === "flight" && !SHOT;
     }
   }
   function checkRings(prevPos) {
@@ -424,9 +480,11 @@
       score = 0; dropIndex = 0;
       refreshStack();
       mode = "title"; camMode = "chase";
-      camPos.set(flight.pos.x - Math.sin(flight.heading) * 34 - 17, 139,
-        flight.pos.z - Math.cos(flight.heading) * 34 + 6);
-      camLook.copy(flight.pos); camLook.x += 46; camLook.y -= 16; camLook.z -= 40;
+      // rear-side 3/4 chase: jet + fox face the flight direction, never
+      // the camera; close enough that the parcel stack reads at thumbnail
+      camPos.set(flight.pos.x - Math.sin(flight.heading) * 27 - 13, 140,
+        flight.pos.z - Math.cos(flight.heading) * 27 + 5);
+      camLook.copy(flight.pos); camLook.x += 34; camLook.y -= 13; camLook.z -= 30;
       // a parcel already falling under its parachute toward Palm Cay
       SP.parcels.drop(flight, SP.ISLANDS[1], {});
       SP.parcels.poseFirst(new THREE.Vector3(272, 96, -118));
@@ -506,6 +564,7 @@
     if (mode === "flight" && flight && !SHOT) {
       const prevPos = flight.pos.clone();
       SP.flight.step(flight, readInput(), dt, simT, flightCb);
+      if (freeFlight) flight.fuel = 999; // free flight never runs dry
       checkRings(prevPos);
       SP.hud.update(flight, missionText(), score);
       document.body.dataset.state = JSON.stringify({ mode: mode, score: score,
@@ -550,7 +609,10 @@
         onGround: flight ? flight.onGround : null, crashed: flight ? flight.crashed : null,
         islands: SP.ISLANDS.length, routes: SP.ROUTES.length,
         parcelsTotal: SP.ROUTES.reduce(function (a, r) { return a + r.drops.length; }, 0),
-        ringsTotal: SP.world.rings.length, planes: SP.PLANES.length };
+        ringsTotal: SP.world.rings.length, planes: SP.PLANES.length,
+        freeFlight: freeFlight, coins: meta.coins, stamps: meta.stamps,
+        upgrades: meta.upgrades, equipped: meta.equipped, paint: meta.paint,
+        best: meta.best };
     },
     start: startRoute, drop: doDrop,
     setFlight: function (patch) { Object.assign(flight, patch); },

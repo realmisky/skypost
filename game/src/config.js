@@ -73,6 +73,20 @@ SP.PARCEL_TYPES = [
   { id: "fragile", name: "Fragile", mass: 0.06, scoreMul: 1.3, color: 0xf2c9d8 },
   { id: "express", name: "Express", mass: 0.07, scoreMul: 1.8, color: 0xe63946 }
 ];
+// Hangar shop: coins are earned by flying routes, never bought with money.
+// Every upgrade changes a real flight-model number (tested buy-equip-persist).
+SP.UPGRADES = [
+  { id: "tank", name: "Big Tank", cost: 120, desc: "+25 fuel on every route" },
+  { id: "flaps", name: "Snow Flaps", cost: 100, desc: "Stall speed 10% lower" },
+  { id: "gear", name: "Ski Gear+", cost: 100, desc: "Harder landings, half damage" },
+  { id: "rack", name: "Quick Rack", cost: 140, desc: "Drop twice as fast, +10% parcel score" }
+];
+// Paint shop: accent colour for jet trim + fox scarf. Cosmetic only.
+SP.PAINTS = [
+  { id: "cyan", name: "Ice Cyan", cost: 0, color: 0x19b8d6, css: "#19b8d6" },
+  { id: "red", name: "Post Red", cost: 80, color: 0xc1272d, css: "#c1272d" },
+  { id: "gold", name: "Stamp Gold", cost: 80, color: 0xf2a007, css: "#f2a007" }
+];
 SP.ACHIEVEMENTS = [
   { id: "first-drop", name: "First Drop" }, { id: "bullseye", name: "Bullseye!" },
   { id: "ring-ace", name: "Ring Ace (3 rings)" }, { id: "full-route", name: "Route Complete" },

@@ -54,12 +54,13 @@
   .screen.on{display:block}
   #title{background:linear-gradient(180deg,rgba(20,80,110,.18) 0%,rgba(20,80,110,0) 34%,
     rgba(10,48,66,0) 58%,rgba(10,48,66,.55) 100%)}
-  #titleHead{position:absolute;top:26px;left:0;right:0;text-align:center;color:#fff;
+  #titleHead{position:absolute;top:18px;left:50%;transform:translateX(-50%);text-align:center;color:#fff;
+    background:rgba(10,48,66,.38);border-radius:24px;padding:8px 42px 12px;
     text-shadow:0 5px 0 rgba(0,60,90,.45)}
   #titleHead h1{margin:0;font-size:104px;letter-spacing:4px;line-height:.95}
   #titleHead h1 .red{color:#ffdf6b}
-  #hook{font-size:31px;font-weight:900;margin-top:6px}
-  #statline{font-size:27px;font-weight:900;letter-spacing:3px;color:#ffe9a8;margin-top:8px}
+  #hook{font-size:31px;font-weight:900;margin-top:6px;white-space:nowrap}
+  #statline{font-size:27px;font-weight:900;letter-spacing:3px;color:#ffe9a8;margin-top:8px;white-space:nowrap}
   #titlePanel{position:absolute;left:50%;transform:translateX(-50%);bottom:18px;width:min(1180px,96vw);
     background:rgba(255,255,255,.96);border:4px solid #0b7ea4;border-radius:22px;padding:16px 22px 18px;
     box-shadow:0 14px 40px rgba(0,40,60,.35)}
@@ -97,6 +98,26 @@
   #pauseCard{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:#fff}
   #pauseCard h2{font-size:72px;margin:0 0 18px;letter-spacing:4px}
   .miniBtn{pointer-events:auto;cursor:pointer;font-family:inherit;font-weight:700;font-size:15px;background:#e8f6fb;border:2px solid #0b7ea4;border-radius:10px;padding:4px 14px;color:#12303f}
+  /* hangar shop + records (screen stack, same panel language as title) */
+  #hangar,#records{background:rgba(10,48,66,.45)}
+  .sheet{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(920px,94vw);
+    background:rgba(255,255,255,.97);border:4px solid #0b7ea4;border-radius:22px;padding:20px 26px 22px;
+    box-shadow:0 14px 40px rgba(0,40,60,.35);color:#12303f}
+  .sheet h2{font-family:"Lilita One","Fredoka",sans-serif;font-size:46px;margin:0;letter-spacing:2px;color:#0a4664}
+  .sheet .sub{font-size:21px;font-weight:800;color:#40606f;margin:2px 0 14px}
+  .shopGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .shopItem{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#e8f6fb;
+    border:3px solid #cfd8dc;border-radius:14px;padding:10px 14px}
+  .shopItem b{font-size:21px;display:block}
+  .shopItem span{font-size:15px;font-weight:700;color:#40606f;display:block}
+  .buyBtn{pointer-events:auto;cursor:pointer;font-family:inherit;font-weight:900;font-size:18px;white-space:nowrap;
+    background:#b22222;color:#fff;border:3px solid #7d1414;border-radius:12px;padding:8px 16px}
+  .buyBtn.owned{background:#0b7ea4;border-color:#074a61}
+  .buyBtn.equipped{background:#2e9e5b;border-color:#1c663a}
+  .buyBtn:disabled{opacity:.45;cursor:default}
+  .sheet .closeRow{margin-top:16px;text-align:center}
+  #recordsList{font-size:22px;font-weight:800;line-height:1.55}
+  #recordsList .dim{color:#7a97a5}
   body.bigHud #instruments .val{font-size:44px}body.bigHud #mission{font-size:38px}
   @media (max-width:900px){
     #titleHead h1{font-size:64px}#hook{font-size:22px}#statline{font-size:18px}
@@ -136,7 +157,7 @@
   <div id="titlePanel">
     <div id="routes"></div>
     <div id="planeRow"></div>
-    <div id="controlsLine">WASD steer · SHIFT throttle · SPACE drop · C camera · F flaps · P pause &nbsp;|&nbsp; <button id="dailyBtn" class="miniBtn">DAILY ROUTE</button> <button id="soundBtn" class="miniBtn">SOUND ON</button> <button id="hudBtn" class="miniBtn">BIG HUD</button></div>
+    <div id="controlsLine">WASD steer · SHIFT throttle · SPACE drop · C camera &nbsp;|&nbsp; <button id="dailyBtn" class="miniBtn">DAILY</button> <button id="freeBtn" class="miniBtn">FREE FLIGHT</button> <button id="hangarBtn" class="miniBtn">HANGAR</button> <button id="recordsBtn" class="miniBtn">RECORDS</button> <button id="soundBtn" class="miniBtn">SOUND ON</button> <button id="hudBtn" class="miniBtn">BIG HUD</button></div>
   </div>
 </div>
 
@@ -150,6 +171,25 @@
       <button class="bigBtn" id="againBtn">FLY AGAIN</button>
       <button class="bigBtn alt" id="routesBtn">ROUTES</button>
     </div>
+  </div>
+</div>
+
+
+<div class="screen" id="hangar">
+  <div class="sheet">
+    <h2>HANGAR</h2>
+    <div class="sub" id="hangarSub">Coins 0 · Stamps 0 — earn coins by delivering parcels</div>
+    <div class="shopGrid" id="shopGrid"></div>
+    <div class="closeRow"><button class="bigBtn" id="hangarClose">BACK TO ROUTES</button></div>
+  </div>
+</div>
+
+<div class="screen" id="records">
+  <div class="sheet">
+    <h2>RECORDS</h2>
+    <div class="sub">Best score per route, stamps and achievements — saved on this device</div>
+    <div id="recordsList"></div>
+    <div class="closeRow"><button class="bigBtn" id="recordsClose">BACK TO ROUTES</button></div>
   </div>
 </div>
 

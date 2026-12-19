@@ -36,6 +36,14 @@ shrink on the wings.
   types (Standard / Heavy Crate / Fragile / Express — weight you feel,
   score multiplier you earn), achievements, daily seed route, tutorial
   hints on Dawn Run, persisted settings (sound, big HUD)
+- **Hangar shop**: delivering parcels earns coins; spend them on
+  4 upgrades that change real flight numbers (Big Tank +25 fuel,
+  Snow Flaps lower stall, Ski Gear+ harder landings, Quick Rack faster
+  drops +10% parcel score) and 3 jet paints — buy, equip, unequip,
+  all persisted between sessions.
+- **Free Flight** mode (no clock, no fuel worry, practice drops over
+  the whole snow chain) and a **Records** screen: best score per
+  route, total stamps, coins and achievements, saved locally.
 - **18 bonus rings** strung along the chain, scored landing at Home
   Field (sink rate + approach speed), stamps and route medals that
   persist between sessions.

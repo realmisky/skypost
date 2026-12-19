@@ -8,7 +8,7 @@ SP.plane = (function () {
     m.position.set(x, y, z); m.castShadow = true;
     return m;
   }
-  function buildFox() {
+  function buildFox(scarfColor) {
     const fox = new THREE.Group();
     const orange = SP.flatMat(P.fox), cream = SP.flatMat(P.cream),
       dark = SP.flatMat(0x3a2a20);
@@ -43,7 +43,7 @@ SP.plane = (function () {
       SP.flatMat(P.teal, { map: SP.textures.woodLight }));
     body.position.y = -2.1; fox.add(body);
     // scarf: segmented ribbon animated in the slipstream
-    const scarfMat = SP.flatMat(P.gold, { side: THREE.DoubleSide });
+    const scarfMat = SP.flatMat(scarfColor || P.gold, { side: THREE.DoubleSide });
     const scarfSegs = [];
     let parent = fox, px = 0, py = -1.15, pz = -0.7;
     for (let i = 0; i < 5; i++) {
@@ -63,16 +63,17 @@ SP.plane = (function () {
 
   // Snow Jet no.5 (enn choice): white-cyan sleek jet, delta wing, twin
   // glow engines, fox in bubble canopy facing flight direction.
-  function buildJet() {
+  function buildJet(paint) {
     const g = new THREE.Group();
-    const white = SP.flatMat(0xf4fbff), cyan = SP.flatMat(0x19b8d6),
+    const accent = paint ? paint.color : 0x19b8d6; // hangar paint, cosmetic
+    const white = SP.flatMat(0xf4fbff), cyan = SP.flatMat(accent),
       dark = SP.flatMat(0x22384a);
     const body = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 0.7, 14.5, 14), white);
     body.rotation.x = Math.PI / 2; body.castShadow = true; g.add(body);
     const nose = new THREE.Mesh(new THREE.ConeGeometry(1.5, 5.2, 14), cyan);
     nose.rotation.x = Math.PI / 2; nose.position.z = 9.4; nose.castShadow = true; g.add(nose);
     const stripe = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.05, 10, 14, 1, true),
-      SP.flatMat(0x19b8d6, { side: THREE.DoubleSide }));
+      SP.flatMat(accent, { side: THREE.DoubleSide }));
     stripe.rotation.x = Math.PI / 2; stripe.position.set(0, 0.62, 0.6);
     stripe.scale.set(1.001, 1, 0.3); g.add(stripe);
     // bubble canopy + fox pilot, gaze forward
@@ -80,7 +81,8 @@ SP.plane = (function () {
       new THREE.MeshStandardMaterial({ color: 0x9fe4ff, transparent: true,
         opacity: 0.45, roughness: 0.15, metalness: 0.1 }));
     canopy.position.set(0, 1.55, 2.6); canopy.scale.set(0.92, 0.78, 1.55); g.add(canopy);
-    const fox = buildFox(); fox.position.set(0, 1.85, 2.4); fox.scale.setScalar(0.98);
+    const fox = buildFox(paint && paint.id !== "cyan" ? paint.color : null);
+    fox.position.set(0, 1.85, 2.4); fox.scale.setScalar(0.98);
     g.add(fox);
     // delta wings swept back, cyan tips
     for (const sx of [-1, 1]) {
@@ -132,8 +134,8 @@ SP.plane = (function () {
     g.userData = { prop: prop, fox: fox, stackSlots: slots, gear: null };
     return g;
   }
-  function build(planeDef) {
-    if (planeDef.id === "jet") return buildJet();
+  function build(planeDef, paint) {
+    if (planeDef.id === "jet") return buildJet(paint);
     const g = new THREE.Group();
     const red = SP.flatMat(P.red), creamWing = SP.flatMat(0xffffff, { map: SP.textures.wing }),
       dark = SP.flatMat(0x333333), wood = SP.flatMat(P.wood, { map: SP.textures.wood });

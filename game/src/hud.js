@@ -6,12 +6,13 @@ SP.hud = (function () {
   let toastTimer = null, lastParcels = -1, lastScore = -1;
   const stack = ["title"]; // screen stack, top takes input
   function showScreen(name) {
-    for (const s of ["title", "results", "pause"])
+    for (const s of ["title", "results", "pause", "hangar", "records"])
       $(s).classList.toggle("on", s === name);
     $("hud").style.display = (name === "flight" || name === "pause") ? "block" : "none";
     if (name !== "flight") { stack.length = 0; stack.push(name); }
     else { stack.length = 0; stack.push("flight"); }
-    const focusTarget = { title: "startBtn", results: "againBtn", pause: "resumeBtn" }[name];
+    const focusTarget = { title: "startBtn", results: "againBtn", pause: "resumeBtn",
+      hangar: "hangarClose", records: "recordsClose" }[name];
     if (focusTarget) { const el = $(focusTarget); if (el) el.focus({ preventScroll: true }); }
   }
   function topScreen() { return stack[stack.length - 1]; }
@@ -41,6 +42,56 @@ SP.hud = (function () {
     start.onclick = onStart;
     planeRow.appendChild(start);
   }
+
+  // Hangar shop: buy with earned coins, equip/unequip, persisted by main.
+  function buildHangar(meta, onBuyUpgrade, onBuyPaint) {
+    $("hangarSub").textContent = "Coins " + (meta.coins || 0) + " · Stamps " +
+      (meta.stamps || 0) + " — earn coins by delivering parcels";
+    const grid = $("shopGrid"); grid.innerHTML = "";
+    SP.UPGRADES.forEach(function (u) {
+      const owned = !!(meta.upgrades && meta.upgrades[u.id]);
+      const equipped = !!(meta.equipped && meta.equipped[u.id]);
+      const row = document.createElement("div"); row.className = "shopItem";
+      row.innerHTML = "<div><b>" + u.name + "</b><span>" + u.desc + "</span></div>";
+      const b = document.createElement("button");
+      b.className = "buyBtn" + (equipped ? " equipped" : owned ? " owned" : "");
+      b.dataset.upgrade = u.id;
+      b.textContent = equipped ? "EQUIPPED" : owned ? "EQUIP" : "BUY " + u.cost;
+      b.disabled = !owned && (meta.coins || 0) < u.cost;
+      b.onclick = function () { SP.sound.click(); onBuyUpgrade(u.id); };
+      row.appendChild(b); grid.appendChild(row);
+    });
+    SP.PAINTS.forEach(function (pt) {
+      const owned = pt.cost === 0 || !!(meta.paints && meta.paints[pt.id]);
+      const equipped = (meta.paint || "cyan") === pt.id;
+      const row = document.createElement("div"); row.className = "shopItem";
+      row.innerHTML = "<div><b><i style='display:inline-block;width:18px;height:18px;" +
+        "border-radius:5px;background:" + pt.css + ";margin-right:8px'></i>" + pt.name +
+        "</b><span>Jet trim + fox scarf paint</span></div>";
+      const b = document.createElement("button");
+      b.className = "buyBtn" + (equipped ? " equipped" : owned ? " owned" : "");
+      b.dataset.paint = pt.id;
+      b.textContent = equipped ? "EQUIPPED" : owned ? "EQUIP" : "BUY " + pt.cost;
+      b.disabled = !owned && (meta.coins || 0) < pt.cost;
+      b.onclick = function () { SP.sound.click(); onBuyPaint(pt.id); };
+      row.appendChild(b); grid.appendChild(row);
+    });
+  }
+  // Local leaderboard: best per route + stamps + achievements.
+  function buildRecords(meta) {
+    const lines = SP.ROUTES.map(function (r) {
+      const best = meta.best && meta.best[r.id];
+      return r.name + " — " + (best ? best.toLocaleString("en-US") :
+        "<span class='dim'>not flown yet</span>");
+    });
+    const ach = SP.ACHIEVEMENTS.filter(function (a) {
+      return meta.achievements && meta.achievements[a.id];
+    }).map(function (a) { return a.name; });
+    lines.push("Total stamps ★ " + (meta.stamps || 0) + " · Coins " + (meta.coins || 0));
+    lines.push("Achievements " + ach.length + "/" + SP.ACHIEVEMENTS.length +
+      (ach.length ? ": " + ach.join(", ") : ""));
+    $("recordsList").innerHTML = lines.join("<br>");
+  }
   function toast(text, ms) {
     const el = $("toast");
     el.textContent = text; el.style.display = "block";
@@ -63,7 +114,7 @@ SP.hud = (function () {
     $("mission").textContent = missionText;
     const fuelPct = Math.max(0, f.fuel);
     const fb = $("fuelBar");
-    fb.firstElementChild.style.width = fuelPct + "%";
+    fb.firstElementChild.style.width = Math.min(100, fuelPct) + "%";
     fb.classList.toggle("low", fuelPct < 25);
     $("thrBar").firstElementChild.style.width = Math.round(f.throttle * 100) + "%";
     if (f.parcelsLeft !== lastParcels) {
@@ -97,5 +148,6 @@ SP.hud = (function () {
     showScreen("results");
   }
   return { showScreen: showScreen, topScreen: topScreen, buildTitle: buildTitle,
-    toast: toast, warn: warn, update: update, showResults: showResults, $: $ };
+    toast: toast, warn: warn, update: update, showResults: showResults,
+    buildHangar: buildHangar, buildRecords: buildRecords, $: $ };
 })();

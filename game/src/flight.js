@@ -4,14 +4,15 @@
 // dial: every parcel dropped raises top speed, lowers stall speed and
 // fuel burn, and sharpens the turn — lighter and faster, harder to aim.
 SP.flight = (function () {
-  function create(planeDef, route, seed) {
+  function create(planeDef, route, seed, upgrades) {
+    const up = upgrades || {};
     const rand = SP.rng(seed);
     return {
       def: planeDef, route: route,
       pos: new THREE.Vector3(-260, 130, 190),
       heading: Math.atan2(420 - (-260), -260 - 190), // toward Palm Cay
       pitch: 0.02, roll: 0, speed: 44, throttle: 0.62,
-      fuel: route.fuel, damage: 0, flaps: false,
+      fuel: route.fuel + (up.tank ? 25 : 0), damage: 0, flaps: false, upgrades: up,
       parcelsLeft: route.drops.length, parcelsTotal: route.drops.length,
       onGround: false, crashed: false, stall: false, sinkRate: 0,
       wind: { dir: rand() * 6.28, speed: route.wind, gust: route.gust,
@@ -26,7 +27,8 @@ SP.flight = (function () {
     return m;
   }
   function stallSpeed(f) {
-    return f.def.stall * Math.sqrt(mass(f) / f.def.mass) * (f.flaps ? 0.82 : 1);
+    return f.def.stall * Math.sqrt(mass(f) / f.def.mass) * (f.flaps ? 0.82 : 1) *
+      (f.upgrades && f.upgrades.flaps ? 0.9 : 1); // Snow Flaps upgrade
   }
   function topSpeed(f) { // lighter = faster: the hook, in the physics
     return f.def.topSpeed * (1 + (f.parcelsTotal - f.parcelsLeft) * 0.045) /
@@ -92,11 +94,12 @@ SP.flight = (function () {
       const onRunway = isOnRunway(f.pos);
       if (!f.onGround) {
         f.onGround = true;
-        const hard = sink > 13 || Math.abs(f.roll) > 0.5;
-        const crash = sink > 21 || (ground < 0.5 && sink > 9) || Math.abs(f.roll) > 0.85;
+        const gear = f.upgrades && f.upgrades.gear; // Ski Gear+ upgrade
+        const hard = sink > (gear ? 17 : 13) || Math.abs(f.roll) > 0.5;
+        const crash = sink > (gear ? 25 : 21) || (ground < 0.5 && sink > 9) || Math.abs(f.roll) > 0.85;
         if (crash) { f.crashed = true; f.damage = 100; if (cb.onCrash) cb.onCrash(sink); }
         else {
-          if (hard) f.damage = Math.min(100, f.damage + sink * 1.6);
+          if (hard) f.damage = Math.min(100, f.damage + sink * (gear ? 0.8 : 1.6));
           if (cb.onTouchdown) cb.onTouchdown({ sink: sink, speed: f.speed,
             roll: f.roll, onRunway: onRunway, hard: hard });
         }
