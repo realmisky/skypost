@@ -111,6 +111,113 @@
     const back = new THREE.Vector3(-Math.sin(flight.heading), 0, -Math.cos(flight.heading));
     emitSpray(flight.pos, back, burst || 3, Math.min(17, 4 + speed * 0.32));
   }
+  // Speed streaks + cyan exhaust trail + celebration confetti: event/speed
+  // driven juice that reads in a still frame (game-feel: layers on the
+  // working mechanic, never changes outcome, returns to rest).
+  const STREAK_N = 110;
+  const streakPos = new Float32Array(STREAK_N * 6);
+  const streakSeed = [];
+  for (let i = 0; i < STREAK_N; i++) {
+    const a = Math.random() * 6.283, r = 9 + Math.random() * 26;
+    streakSeed.push({ x: Math.cos(a) * r, y: Math.sin(a) * r * 0.55,
+      z: (Math.random() - 0.5) * 90, len: 5 + Math.random() * 9 });
+  }
+  const streakGeo = new THREE.BufferGeometry();
+  streakGeo.setAttribute("position", new THREE.BufferAttribute(streakPos, 3));
+  const streakMat = new THREE.LineBasicMaterial({ color: 0xeaf9ff,
+    transparent: true, opacity: 0 });
+  const streaks = new THREE.LineSegments(streakGeo, streakMat);
+  streaks.frustumCulled = false; scene.add(streaks);
+  const TRAIL_N = 420;
+  const trailPos = new Float32Array(TRAIL_N * 3), trailLife = new Float32Array(TRAIL_N);
+  let trailIdx = 0, trailClock = 0;
+  const trailGeo = new THREE.BufferGeometry();
+  trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPos, 3));
+  const trail = new THREE.Points(trailGeo, new THREE.PointsMaterial({
+    color: 0x54e0ff, size: 2.6, transparent: true, opacity: 0.75,
+    depthWrite: false, map: new THREE.CanvasTexture(sprayCanvas) }));
+  trail.frustumCulled = false; scene.add(trail);
+  for (let i = 0; i < TRAIL_N; i++) trailPos[i * 3 + 1] = -999;
+  function emitTrail(origin, back, count, spread) {
+    for (let n = 0; n < count; n++) {
+      const i = trailIdx; trailIdx = (trailIdx + 1) % TRAIL_N;
+      trailPos[i * 3] = origin.x + back.x * n * 1.4 + (Math.random() - 0.5) * spread;
+      trailPos[i * 3 + 1] = origin.y - 1 + (Math.random() - 0.5) * spread * 0.6;
+      trailPos[i * 3 + 2] = origin.z + back.z * n * 1.4 + (Math.random() - 0.5) * spread;
+      trailLife[i] = 0.55 + Math.random() * 0.5;
+    }
+  }
+  const CONF_N = 260;
+  const confPos = new Float32Array(CONF_N * 3), confVel = new Float32Array(CONF_N * 3);
+  const confCol = new Float32Array(CONF_N * 3), confLife = new Float32Array(CONF_N);
+  const confPalette = [[1, 0.82, 0.25], [0.3, 0.85, 1], [1, 0.35, 0.3], [0.45, 0.95, 0.55]];
+  const confGeo = new THREE.BufferGeometry();
+  confGeo.setAttribute("position", new THREE.BufferAttribute(confPos, 3));
+  confGeo.setAttribute("color", new THREE.BufferAttribute(confCol, 3));
+  const confetti = new THREE.Points(confGeo, new THREE.PointsMaterial({
+    size: 0.85, vertexColors: true, transparent: true, opacity: 0.95, depthWrite: false }));
+  confetti.frustumCulled = false; scene.add(confetti);
+  for (let i = 0; i < CONF_N; i++) confPos[i * 3 + 1] = -999;
+  function burstConfetti(origin) {
+    for (let i = 0; i < CONF_N; i++) {
+      confPos[i * 3] = origin.x + (Math.random() - 0.5) * 26;
+      confPos[i * 3 + 1] = origin.y + 6 + Math.random() * 16;
+      confPos[i * 3 + 2] = origin.z + (Math.random() - 0.5) * 26;
+      confVel[i * 3] = (Math.random() - 0.5) * 16;
+      confVel[i * 3 + 1] = 9 + Math.random() * 15;
+      confVel[i * 3 + 2] = (Math.random() - 0.5) * 16;
+      const c = confPalette[i % confPalette.length];
+      confCol[i * 3] = c[0]; confCol[i * 3 + 1] = c[1]; confCol[i * 3 + 2] = c[2];
+      confLife[i] = 1.6 + Math.random() * 1.6;
+    }
+    confGeo.attributes.color.needsUpdate = true;
+  }
+  function updateJuice(dt) {
+    if (!flight) { streakMat.opacity = 0; return; }
+    const f = flight;
+    const fwd = new THREE.Vector3(Math.sin(f.heading), 0, Math.cos(f.heading));
+    const side = new THREE.Vector3(fwd.z, 0, -fwd.x);
+    const speedK = THREE.MathUtils.clamp((f.speed - 34) / 34, 0, 1);
+    streakMat.opacity = f.onGround ? 0 : speedK * 0.85;
+    for (let i = 0; i < STREAK_N; i++) {
+      const s = streakSeed[i];
+      s.z -= dt * (26 + f.speed * 1.5);
+      if (s.z < -55) s.z += 110;
+      const bx = f.pos.x + side.x * s.x + fwd.x * s.z;
+      const by = f.pos.y + s.y, bz = f.pos.z + side.z * s.x + fwd.z * s.z;
+      const len = s.len * (0.5 + speedK);
+      streakPos[i * 6] = bx; streakPos[i * 6 + 1] = by; streakPos[i * 6 + 2] = bz;
+      streakPos[i * 6 + 3] = bx - fwd.x * len;
+      streakPos[i * 6 + 4] = by;
+      streakPos[i * 6 + 5] = bz - fwd.z * len;
+    }
+    streakGeo.attributes.position.needsUpdate = true;
+    if (!f.onGround && f.throttle > 0.25 && mode === "flight") {
+      trailClock -= dt;
+      if (trailClock <= 0) {
+        emitTrail(f.pos.clone().addScaledVector(fwd, -9),
+          fwd.clone().multiplyScalar(-1), 2, 3.2);
+        trailClock = 0.03;
+      }
+    }
+    for (let i = 0; i < TRAIL_N; i++) {
+      if (trailLife[i] <= 0) continue;
+      trailLife[i] -= dt;
+      trailPos[i * 3 + 1] += dt * 2.2;
+      if (trailLife[i] <= 0) trailPos[i * 3 + 1] = -999;
+    }
+    trailGeo.attributes.position.needsUpdate = true;
+    for (let i = 0; i < CONF_N; i++) {
+      if (confLife[i] <= 0) continue;
+      confLife[i] -= dt;
+      confVel[i * 3 + 1] -= 13 * dt;
+      confPos[i * 3] += confVel[i * 3] * dt;
+      confPos[i * 3 + 1] += confVel[i * 3 + 1] * dt;
+      confPos[i * 3 + 2] += confVel[i * 3 + 2] * dt;
+      if (confLife[i] <= 0) confPos[i * 3 + 1] = -999;
+    }
+    confGeo.attributes.position.needsUpdate = true;
+  }
   function buildPlaneMesh() {
     if (planeMesh) scene.remove(planeMesh);
     planeMesh = SP.plane.build(SP.PLANES[selPlane], currentPaint());
@@ -239,6 +346,7 @@
        "<br>Total stamps ★ " + meta.stamps + " · Coins +" + coinsEarned +
       " (balance " + (meta.coins || 0) + ") — spend them in the HANGAR");
     SP.sound.setFlight(0, 0, false);
+    if (stamps > 0) burstConfetti(flight.pos); // celebration burst
     if (stamps === 3) SP.sound.stamp();
   }
   // ---------- event juice (game-feel: feedback from events, not polling) ----------
@@ -320,6 +428,7 @@
           if (res.label === "BULLSEYE!") unlock("bullseye");
           SP.sound.stamp();
           hitStopUntil = performance.now() + 90; // stamp hit-stop, real-time restore
+          if (res.label === "BULLSEYE!") burstConfetti(res.pos);
           SP.hud.toast(res.label + " +" + res.score.toLocaleString("en-US") +
             " · " + res.island.name, 2600);
         } else {
@@ -560,6 +669,7 @@
           score += SP.TUNING.scoreRing;
           SP.sound.ring();
           hitStopUntil = performance.now() + 70;
+          burstConfetti(ring.pos); // ring-thread sparkle burst
           SP.hud.toast("RING THREADED! +" + SP.TUNING.scoreRing, 1800);
         }
       }
@@ -582,8 +692,9 @@
       // gaze along the flight direction, never at the camera
       const aheadC = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
       const sideC = new THREE.Vector3(aheadC.z, 0, -aheadC.x);
-      camPos.copy(flight.pos).addScaledVector(aheadC, -20)
-        .addScaledVector(sideC, 18); camPos.y = flight.pos.y + 8.5;
+      camPos.copy(flight.pos).addScaledVector(aheadC, -27)
+        .addScaledVector(sideC, 16); camPos.y = flight.pos.y + 9.5;
+      emitTrail(flight.pos.clone().addScaledVector(aheadC, -10), aheadC.clone().multiplyScalar(-1), 60, 3.4);
       camLook.copy(flight.pos).addScaledVector(aheadC, 10)
         .addScaledVector(sideC, 3); camLook.y = flight.pos.y - 1;
       const ringC = flight.pos.clone().addScaledVector(aheadC, 235)
@@ -641,7 +752,8 @@
       hero.group.rotation.y = flight.heading; hero.heading = flight.heading;
       for (const r of SP.world.rings) if (r !== hero) r.group.visible = false;
       mode = "flight"; camMode = "chase";
-      camPos.copy(flight.pos).addScaledVector(ahead, -30); camPos.y += 10; camPos.x -= 7;
+      camPos.copy(flight.pos).addScaledVector(ahead, -24); camPos.y += 8; camPos.x -= 6;
+      emitTrail(flight.pos.clone().addScaledVector(ahead, -10), ahead.clone().multiplyScalar(-1), 60, 3.4);
       camLook.copy(flight.pos);
       SP.hud.showScreen("flight");
       SP.hud.update(flight, "DROP!", score);
@@ -666,10 +778,11 @@
       // rear-side 3/4, low and close, looking out to sea: plane big in the
       // foreground, title + stars over clean sky, no rings behind the type
       for (const r of SP.world.rings) r.group.visible = false;
-      camPos.copy(flight.pos).addScaledVector(ahead, -21).addScaledVector(side, 26);
+      burstConfetti(flight.pos);
+      camPos.copy(flight.pos).addScaledVector(ahead, -16).addScaledVector(side, 20);
       camPos.y = flight.pos.y + 9;
-      camLook.copy(flight.pos).addScaledVector(ahead, 20).addScaledVector(side, -17);
-      camLook.y = flight.pos.y + 11.5;
+      camLook.copy(flight.pos).addScaledVector(ahead, 13).addScaledVector(side, -13);
+      camLook.y = flight.pos.y + 7.5;
       SP.hud.showResults("DELIVERED!", 9240, 3, "3/3 PARCELS · 2 RINGS");
     }
   }
@@ -742,6 +855,7 @@
       updateCamera(SHOT ? 1 : dt, simT);
     }
     updateSpray(SHOT ? 0 : dt);
+    updateJuice(SHOT ? 0.016 : dt);
     if (flight && mode === "flight") { // HUD projector on the next target
       const isl = currentTarget();
       const tp = new THREE.Vector3(isl.x, SP.world.groundHeight(isl.x, isl.z) + 34, isl.z);

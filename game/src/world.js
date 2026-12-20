@@ -246,7 +246,7 @@ SP.world = (function () {
     const R = SP.TUNING.ringRadius;
     const torus = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.16, 20, 64),
       new THREE.MeshStandardMaterial({ color: 0xd6f2ff, roughness: 0.18, metalness: 0.05,
-        emissive: 0x1f8fc4, emissiveIntensity: 0.42 }));
+        emissive: 0x1f8fc4, emissiveIntensity: 0.68 }));
     g.add(torus);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.055, 12, 64),
       new THREE.MeshBasicMaterial({ color: 0x7feaff }));
@@ -262,7 +262,7 @@ SP.world = (function () {
     const spGeo = new THREE.BufferGeometry();
     spGeo.setAttribute("position", new THREE.BufferAttribute(spPos, 3));
     g.add(new THREE.Points(spGeo, new THREE.PointsMaterial({ color: 0xffffff,
-      size: 1.15, transparent: true, opacity: 0.9, depthWrite: false })));
+      size: 2.1, transparent: true, opacity: 0.95, depthWrite: false })));
     for (let i = 0; i < 12; i++) { // snow lumps + icicles, no dark tabs
       const a = i / 12 * 6.283;
       const lump = new THREE.Mesh(new THREE.SphereGeometry(3.1, 10, 8),

@@ -8,13 +8,13 @@ SP.parcels = (function () {
   function init(s) { scene = s; }
   function buildParcel() {
     const g = new THREE.Group();
-    const boxMesh = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.1, 2.5),
+    const boxMesh = new THREE.Mesh(new THREE.BoxGeometry(3.1, 2.6, 3.1),
       SP.flatMat(0xffffff, { map: SP.textures.parcel }));
     boxMesh.castShadow = true;
     g.add(boxMesh);
     const chute = new THREE.Group();
     const canopy = new THREE.Mesh(
-      new THREE.SphereGeometry(3.6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2.4),
+      new THREE.SphereGeometry(4.8, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2.4),
       SP.flatMat(P.red, { side: THREE.DoubleSide, map: SP.textures.wing }));
     canopy.castShadow = true;
     chute.add(canopy);
@@ -113,7 +113,7 @@ SP.parcels = (function () {
     if (!falling.length) return;
     const p = falling[0];
     p.g.position.copy(pos);
-    p.g.userData.chute.scale.set(1, 1, 1);
+    p.g.userData.chute.scale.set(1.3, 1.3, 1.3);
     p.age = 2;
   }
   return { init: init, drop: drop, update: update, clear: clear, poseFirst: poseFirst,
