@@ -22,8 +22,7 @@ SP.hud = (function () {
     SP.ROUTES.forEach(function (r, i) {
       const b = document.createElement("button");
       b.className = "route" + (i === selRoute ? " sel" : "");
-      b.innerHTML = "<b>" + r.name + "</b><span>" + r.goal + "</span><span>" +
-        r.drops.length + " parcels · wind " + r.wind + " kt</span>";
+      b.innerHTML = "<b>" + r.name + "</b><span>▣ " + r.drops.length + "</span>";
       b.onclick = function () { SP.sound.click(); onRoute(i); };
       routesEl.appendChild(b);
     });
@@ -33,7 +32,8 @@ SP.hud = (function () {
       const locked = stamps < p.unlock;
       const b = document.createElement("button");
       b.className = "planeBtn" + (i === selPlane ? " sel" : "") + (locked ? " locked" : "");
-      b.innerHTML = "<b>" + p.name + (locked ? " (locked)" : "") + "</b><span>" + p.desc + "</span>";
+      b.innerHTML = "<b>" + p.name + "</b><span>" +
+        (locked ? "★ " + p.unlock + " to unlock" : "READY") + "</span>";
       b.onclick = function () { if (!locked) { SP.sound.click(); onPlane(i); } };
       planeRow.appendChild(b);
     });

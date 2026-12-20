@@ -582,12 +582,12 @@
       // gaze along the flight direction, never at the camera
       const aheadC = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
       const sideC = new THREE.Vector3(aheadC.z, 0, -aheadC.x);
-      camPos.copy(flight.pos).addScaledVector(aheadC, -22)
-        .addScaledVector(sideC, 16); camPos.y = flight.pos.y + 9.5;
-      camLook.copy(flight.pos).addScaledVector(aheadC, 12)
-        .addScaledVector(sideC, 5); camLook.y = flight.pos.y - 8;
+      camPos.copy(flight.pos).addScaledVector(aheadC, -20)
+        .addScaledVector(sideC, 18); camPos.y = flight.pos.y + 8.5;
+      camLook.copy(flight.pos).addScaledVector(aheadC, 10)
+        .addScaledVector(sideC, 3); camLook.y = flight.pos.y - 1;
       const ringC = flight.pos.clone().addScaledVector(aheadC, 235)
-        .addScaledVector(sideC, 68); ringC.y = 94;
+        .addScaledVector(sideC, 44); ringC.y = 100;
       const heroC = SP.world.rings[0];
       heroC.group.position.copy(ringC); heroC.pos.copy(ringC);
       heroC.group.rotation.y = flight.heading; heroC.heading = flight.heading;
@@ -618,8 +618,8 @@
       refreshStack();
       mode = "flight"; camMode = "cockpit";
       SP.hud.showScreen("flight");
-      SP.hud.update(flight, "LAND — HOME FIELD RUNWAY AHEAD", score);
-      document.getElementById("mission").textContent = "LAND — RUNWAY AHEAD";
+      SP.hud.update(flight, "LAND!", score);
+      document.getElementById("mission").textContent = "LAND!";
       for (const id of ["gauges", "scoreBox", "hint", "compass"])
         document.getElementById(id).style.display = "none";
     } else if (name === "ring") {
@@ -641,10 +641,10 @@
       hero.group.rotation.y = flight.heading; hero.heading = flight.heading;
       for (const r of SP.world.rings) if (r !== hero) r.group.visible = false;
       mode = "flight"; camMode = "chase";
-      camPos.copy(flight.pos).addScaledVector(ahead, -42); camPos.y += 13; camPos.x -= 9;
+      camPos.copy(flight.pos).addScaledVector(ahead, -30); camPos.y += 10; camPos.x -= 7;
       camLook.copy(flight.pos);
       SP.hud.showScreen("flight");
-      SP.hud.update(flight, "DROP 1/4 · WINDMILL GAP · WIND 12 KT", score);
+      SP.hud.update(flight, "DROP!", score);
     } else if (name === "delivered") {
       flight = SP.flight.create(SP.PLANES[0], SP.ROUTES[0], SP.daySeed());
       const home = SP.ISLANDS[SP.ISLANDS.length - 1];
@@ -670,9 +670,7 @@
       camPos.y = flight.pos.y + 9;
       camLook.copy(flight.pos).addScaledVector(ahead, 20).addScaledVector(side, -17);
       camLook.y = flight.pos.y + 11.5;
-      SP.hud.showResults("DELIVERED!", 9240, 3,
-        "GREASED IT at Home Field. The fox waves from the cockpit." +
-        "<br>Parcels on target 3/3 · Rings 2 · Fuel left 41%");
+      SP.hud.showResults("DELIVERED!", 9240, 3, "3/3 PARCELS · 2 RINGS");
     }
   }
   function poseModel(view) {
