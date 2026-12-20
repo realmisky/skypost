@@ -231,7 +231,7 @@ SP.world = (function () {
       group.add(bulb);
     });
     // hangar + post office building
-    const hx = isl.x + 62, hz = isl.z + 44, hy = groundHeight(hx, hz);
+    const hx = isl.x + 98, hz = isl.z - 34, hy = groundHeight(hx, hz); // clear of the strip + sightlines
     const hangar = box(34, 15, 26, SP.flatMat(P.teal, { map: SP.textures.wood }), hx, hy + 7.5, hz, 0.4);
     const hRoof = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 35, 12, 1, false, 0, Math.PI),
       SP.flatMat(P.red));
@@ -245,21 +245,33 @@ SP.world = (function () {
     // snow ring: chunky ice torus, snow cap, icicles, cyan glow (enn choice)
     const R = SP.TUNING.ringRadius;
     const torus = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.16, 20, 64),
-      new THREE.MeshStandardMaterial({ color: 0xbfeaff, roughness: 0.25, metalness: 0.1,
-        emissive: 0x1a6a8a, emissiveIntensity: 0.55 }));
+      new THREE.MeshStandardMaterial({ color: 0xd6f2ff, roughness: 0.18, metalness: 0.05,
+        emissive: 0x1f8fc4, emissiveIntensity: 0.42 }));
     g.add(torus);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.07, 12, 64),
-      new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    rim.position.z = R * 0.1; g.add(rim);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(R, R * 0.055, 12, 64),
+      new THREE.MeshBasicMaterial({ color: 0x7feaff }));
+    rim.position.z = R * 0.13; g.add(rim);
+    const rimBack = rim.clone(); rimBack.position.z = -R * 0.13; g.add(rimBack);
+    // snow sparkle drifting in a band around the ice
+    const spN = 90, spPos = new Float32Array(spN * 3);
+    for (let i = 0; i < spN; i++) {
+      const a = i / spN * 6.283 + (i % 7) * 0.09, rr = R + ((i * 37) % 11) - 5;
+      spPos[i * 3] = Math.cos(a) * rr; spPos[i * 3 + 1] = Math.sin(a) * rr;
+      spPos[i * 3 + 2] = ((i * 53) % 13) - 6;
+    }
+    const spGeo = new THREE.BufferGeometry();
+    spGeo.setAttribute("position", new THREE.BufferAttribute(spPos, 3));
+    g.add(new THREE.Points(spGeo, new THREE.PointsMaterial({ color: 0xffffff,
+      size: 1.15, transparent: true, opacity: 0.9, depthWrite: false })));
     for (let i = 0; i < 12; i++) { // snow lumps + icicles, no dark tabs
       const a = i / 12 * 6.283;
-      const lump = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8),
-        SP.flatMat(0xffffff));
-      lump.position.set(Math.cos(a) * R, Math.sin(a) * R + 2.2, 0);
+      const lump = new THREE.Mesh(new THREE.SphereGeometry(3.1, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff }));
+      lump.position.set(Math.cos(a) * R, Math.sin(a) * R + 2.6, 0);
       lump.scale.y = 0.6; g.add(lump);
       if (Math.sin(a) > 0.3) {
         const ice = new THREE.Mesh(new THREE.ConeGeometry(1.1, 5, 7),
-          SP.flatMat(0xd8f4ff));
+          SP.flatMat(0xeaf9ff));
         ice.rotation.x = Math.PI;
         ice.position.set(Math.cos(a) * R, Math.sin(a) * R - 5, 0); g.add(ice);
       }

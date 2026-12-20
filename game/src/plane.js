@@ -183,6 +183,22 @@ SP.plane = (function () {
   function buildCargo(paint) {
     if (!cargoTemplate) return buildJet(paint); // preload normally wins
     const g = cargoTemplate.clone(true);
+    // accent pass: the GLB greys read muddy against snow/sea, so lift the
+    // hull, deck, teal trim, fox and scarf red (names kept for paint swap)
+    const ACCENT = { grey: 0xb7c9d8, deck: 0xe2f0fa, teal: 0x0e86b0,
+      fox: 0xf07d24, red: 0xe03131, card: 0xd99a55, dark: 0x24425c };
+    const accentCache = {};
+    g.traverse(function (o) {
+      if (!o.isMesh || !o.material || !ACCENT[o.material.name]) return;
+      const n = o.material.name;
+      if (!accentCache[n]) {
+        accentCache[n] = new THREE.MeshStandardMaterial({ color: ACCENT[n],
+          flatShading: true, roughness: 0.55,
+          emissive: n === "red" ? 0x5c0d0d : 0x000000 });
+        accentCache[n].name = n;
+      }
+      o.material = accentCache[n];
+    });
     if (paint && paint.id !== "cyan") { // hangar paint recolours teal trim
       const trim = new THREE.MeshStandardMaterial({ color: paint.color,
         flatShading: true, roughness: 0.62 });
@@ -192,6 +208,10 @@ SP.plane = (function () {
     }
     const byName = {};
     g.traverse(function (o) { if (o.name) byName[o.name] = o; });
+    // fox + scarf read at thumbnail: scale the pilot up in the tub
+    if (byName.fox) { byName.fox.scale.setScalar(1.38); byName.fox.position.y += 0.65; }
+    for (const s of ["scarf1", "scarf2", "scarf3"])
+      if (byName[s]) { byName[s].scale.setScalar(1.3); byName[s].position.y += 0.65; }
     const slots = [];
     for (let i = 0; i < 14; i++) slots.push(byName["slot_" + i]);
     g.userData = { prop: new THREE.Group(), fox: byName.fox,
@@ -411,9 +431,9 @@ SP.plane = (function () {
     const g = new THREE.Group();
     const panel = new THREE.Mesh(new THREE.BoxGeometry(6.2, 2.3, 0.5),
       new THREE.MeshBasicMaterial({ map: SP.textures.panel }));
-    panel.position.set(0, -2.05, -3.9); panel.rotation.x = -0.16;
+    panel.position.set(0, -1.58, -3.9); panel.rotation.x = -0.16;
     g.add(panel);
-    const dashTop = box(6.4, 0.35, 1.5, SP.flatMat(0x4a3421, { map: SP.textures.wood }), 0, -0.88, -3.8);
+    const dashTop = box(6.4, 0.2, 1.05, SP.flatMat(0x14425e), 0, -0.52, -3.85);
     g.add(dashTop);
     // needle meshes over the six gauges, driven by flight state
     const needles = [];
@@ -421,7 +441,7 @@ SP.plane = (function () {
       const pivot = new THREE.Group();
       const needle = box(0.05, 0.5, 0.05, new THREE.MeshBasicMaterial({ color: 0xc1272d }), 0, 0.22, 0);
       pivot.add(needle);
-      pivot.position.set(-2.42 + i * 0.97, -1.92, -3.62);
+      pivot.position.set(-2.42 + i * 0.97, -1.45, -3.62);
       g.add(pivot); needles.push(pivot);
     }
     const yoke = new THREE.Group();
@@ -432,7 +452,7 @@ SP.plane = (function () {
     yoke.add(yokeHub);
     const column = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.8, 8), SP.flatMat(0x333333));
     column.rotation.x = Math.PI / 2.4; column.position.set(0, -0.5, 0.7); yoke.add(column);
-    yoke.position.set(0, -2.45, -2.2); yoke.scale.setScalar(0.82);
+    yoke.position.set(0, -1.95, -2.2); yoke.scale.setScalar(0.72);
     g.add(yoke);
     // windshield frame posts
     for (const sx of [-1, 1]) {
@@ -443,7 +463,7 @@ SP.plane = (function () {
     g.add(header);
     // nose + prop disc visible over the dash
     const nose = new THREE.Mesh(new THREE.SphereGeometry(1.7, 14, 12), SP.flatMat(0xf4fbff));
-    nose.position.set(0, -2.3, -8.2); nose.scale.set(1, 0.82, 1.5); g.add(nose);
+    nose.position.set(0, -1.95, -8.2); nose.scale.set(1, 0.82, 1.5); g.add(nose);
     const propDisc = new THREE.Mesh(new THREE.CircleGeometry(3.6, 28),
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.13,
         side: THREE.DoubleSide, depthWrite: false }));
@@ -457,7 +477,7 @@ SP.plane = (function () {
         Math.cos(a) * 0.88, Math.sin(a) * 0.88, 0);
       tick.rotation.z = a + Math.PI / 2; projector.add(tick);
     }
-    projector.position.set(0, 0.45, -5.4);
+    projector.position.set(0, 0.45, -5.4); projector.scale.setScalar(0.68);
     g.add(projector);
     g.userData = { needles: needles, yoke: yoke, propDisc: propDisc, projector: projector };
     return g;

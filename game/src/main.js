@@ -440,7 +440,7 @@
       camera.fov += (62 - camera.fov) * (1 - Math.exp(-4 * dt));
       camera.updateProjectionMatrix();
       cockpit.visible = true;
-      cockpit.scale.setScalar(0.92);
+      cockpit.scale.setScalar(0.88);
       cockpit.position.copy(camera.position);
       cockpit.quaternion.copy(camera.quaternion);
       planeMesh.visible = false;
@@ -450,7 +450,7 @@
         f.fuel / 100, THREE.MathUtils.clamp(f.sinkRate / 30 + 0.5, 0, 1), f.throttle];
       vals.forEach(function (v, i) { n[i].rotation.z = 2.35 - THREE.MathUtils.clamp(v, 0, 1) * 4.7; });
       cockpit.userData.yoke.rotation.z = -f.roll * 0.9;
-      cockpit.userData.yoke.position.y = -1.9 + f.pitch * 0.5;
+      cockpit.userData.yoke.position.y = -1.95 + f.pitch * 0.5;
     } else if (SHOT) { // posed real render: lock the authored camera
       cockpit.visible = false;
       planeMesh.visible = true;
@@ -572,35 +572,44 @@
       selRoute = 0;
       flight = SP.flight.create(SP.PLANES[0], SP.ROUTES[0], SP.daySeed());
       flight.pos.set(118, 132, 46); flight.heading = Math.atan2(420 - 118, -260 - 46);
-      flight.pitch = 0.03; flight.roll = -0.16; gearAnim = 0; flight.speed = 47; flight.throttle = 0.68;
+      flight.pitch = 0.03; flight.roll = 0.2; gearAnim = 0; flight.speed = 47; flight.throttle = 0.68;
       flight.parcelsLeft = 6; flight.phase = "flight"; flight.onGround = false;
       score = 0; dropIndex = 0;
       refreshStack();
       mode = "title"; camMode = "chase";
-      // rear-side 3/4 chase: jet + fox face the flight direction, never
-      // the camera; close enough that the parcel stack reads at thumbnail
-      camPos.set(flight.pos.x - Math.sin(flight.heading) * 23 - 11, 139,
-        flight.pos.z - Math.cos(flight.heading) * 23 + 5);
-      camLook.copy(flight.pos); camLook.x += 24; camLook.y -= 10; camLook.z -= 20;
+      // rear-side 3/4 chase, close: Cargo 07 big in the open band between
+      // title and panel, fox + red scarf + parcel bay readable, nose and
+      // gaze along the flight direction, never at the camera
       const aheadC = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
       const sideC = new THREE.Vector3(aheadC.z, 0, -aheadC.x);
-      const ringC = flight.pos.clone().addScaledVector(aheadC, 155)
-        .addScaledVector(sideC, 55); ringC.y = 116;
+      camPos.copy(flight.pos).addScaledVector(aheadC, -22)
+        .addScaledVector(sideC, 16); camPos.y = flight.pos.y + 9.5;
+      camLook.copy(flight.pos).addScaledVector(aheadC, 12)
+        .addScaledVector(sideC, 5); camLook.y = flight.pos.y - 8;
+      const ringC = flight.pos.clone().addScaledVector(aheadC, 235)
+        .addScaledVector(sideC, 68); ringC.y = 94;
       const heroC = SP.world.rings[0];
       heroC.group.position.copy(ringC); heroC.pos.copy(ringC);
       heroC.group.rotation.y = flight.heading; heroC.heading = flight.heading;
-      // a parcel already falling under its parachute toward Palm Cay
+      // background ring cluster read as giant grey hoops: keep only hero
+      for (const r of SP.world.rings) if (r !== heroC) r.group.visible = false;
+      // a parcel already falling under its parachute toward Pine Cay
       SP.parcels.drop(flight, SP.ISLANDS[1], {});
-      SP.parcels.poseFirst(new THREE.Vector3(272, 96, -118));
+      const dropC = flight.pos.clone().addScaledVector(aheadC, 82)
+        .addScaledVector(sideC, 16); dropC.y = flight.pos.y - 34;
+      SP.parcels.poseFirst(dropC);
       toTitle(); // clean menu: no HUD, no banner over the title (enn)
       document.getElementById("hud").style.display = "none";
     } else if (name === "cockpit") {
       flight = SP.flight.create(SP.PLANES[0], SP.ROUTES[4], SP.daySeed());
       const home = SP.ISLANDS[SP.ISLANDS.length - 1];
       const ra = Math.PI / 2.6;
-      flight.pos.set(home.x - Math.sin(ra) * 165, 50, home.z - Math.cos(ra) * 165);
+      // aligned on the runway centreline at the threshold, low: the strip
+      // fills the centre of the frame, hangar clear to the side
+      flight.pos.set(home.x - Math.sin(ra) * 98, 33, home.z - Math.cos(ra) * 98);
       flight.heading = ra;
-      flight.pitch = -0.07; flight.speed = 38; flight.throttle = 0.42;
+      flight.pitch = -0.19; flight.speed = 38; flight.throttle = 0.42;
+      for (const r of SP.world.rings) r.group.visible = false;
       flight.parcelsLeft = 0; dropIndex = flight.route.drops.length;
       flight.phase = "flight"; flight.onGround = false; flight.gearDown = true;
       score = 6840; dropsDone = 5; dropsScored = 4;
@@ -630,6 +639,7 @@
       const hero = SP.world.rings[0];
       hero.group.position.copy(ringPos); hero.pos.copy(ringPos);
       hero.group.rotation.y = flight.heading; hero.heading = flight.heading;
+      for (const r of SP.world.rings) if (r !== hero) r.group.visible = false;
       mode = "flight"; camMode = "chase";
       camPos.copy(flight.pos).addScaledVector(ahead, -42); camPos.y += 13; camPos.x -= 9;
       camLook.copy(flight.pos);
@@ -653,9 +663,13 @@
       mode = "results"; camMode = "chase";
       const ahead = new THREE.Vector3(Math.sin(flight.heading), 0, Math.cos(flight.heading));
       const side = new THREE.Vector3(ahead.z, 0, -ahead.x);
-      camPos.copy(flight.pos).addScaledVector(ahead, 30).addScaledVector(side, 34);
-      camPos.y = flight.pos.y + 13;
-      camLook.copy(flight.pos); camLook.y += 9; camLook.x -= 26; camLook.z += 10;
+      // rear-side 3/4, low and close, looking out to sea: plane big in the
+      // foreground, title + stars over clean sky, no rings behind the type
+      for (const r of SP.world.rings) r.group.visible = false;
+      camPos.copy(flight.pos).addScaledVector(ahead, -21).addScaledVector(side, 26);
+      camPos.y = flight.pos.y + 9;
+      camLook.copy(flight.pos).addScaledVector(ahead, 20).addScaledVector(side, -17);
+      camLook.y = flight.pos.y + 11.5;
       SP.hud.showResults("DELIVERED!", 9240, 3,
         "GREASED IT at Home Field. The fox waves from the cockpit." +
         "<br>Parcels on target 3/3 · Rings 2 · Fuel left 41%");
